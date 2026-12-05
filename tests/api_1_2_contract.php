@@ -36,7 +36,7 @@ invoke($m, 'updateDetailValues', $vehicle, ['vehicle' => $vehicle]);
 $m->WriteAttributeString('RawData', json_encode(['vehicle' => $vehicle], JSON_THROW_ON_ERROR));
 invoke($m, 'updatePublicApiValuesFromRawData');
 check($m->GetValue('Charging') === false, 'Charging ERROR state must stop active charging indication.');
-check($m->GetValue('ChargingState') === 'CHARGING_ERROR', 'Full API charging error state is preserved.');
+check($m->GetValue('ChargingState') === 'Charging error', 'Charging error is stored as translated display text.');
 check($m->GetIDForIdent('ChargingErrorReason') !== false, 'Dedicated charging error reason is created only when returned.');
 check($m->GetValue('ChargingErrorReason') === 'NO_GRID_VOLTAGE', 'API charging cause is preserved verbatim.');
 check(invoke($m, 'auxiliaryHeatingStartBody', '1234', 23.0) === [
@@ -95,6 +95,6 @@ invoke($m, 'updatePublicApiValuesFromRawData');
 check($m->GetValue('ChargingErrorReason') === '', 'Confirmed non-error state clears outdated error reason.');
 invoke($m, 'updateCoreValues', $vehicle);
 invoke($m, 'updateDetailValues', $vehicle, ['vehicle' => $vehicle]);
-check($m->GetValue('ChargingState') === 'READY_FOR_CHARGING', 'Previously created state ident survives API 1.2.');
+check($m->GetValue('ChargingState') === 'Ready for charging', 'Previously created state ident survives API 1.2.');
 
 echo 'API 1.2.0 contract tests passed (' . $GLOBALS['checks'] . " total checks).\n";

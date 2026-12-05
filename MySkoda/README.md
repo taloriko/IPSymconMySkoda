@@ -8,6 +8,8 @@ MySkoda ist ein Gerätemodul für Symcon. Eine Instanz repräsentiert ein Fahrze
 
 Das Modul liest Fahrzeug-, Lade-, Kraftstoff-, Klima-, Standort- und Statusdaten. Es unterstützt Lade- und Klimabefehle, Standheizung, aktive Lüftung sowie das Lesen und Übertragen von Ladeprofilen per PHP. Welche Daten und Befehle nutzbar sind, hängt vom Fahrzeug und seinen Diensten ab.
 
+Ab Modulversion **1.11.0** wird der API-Vertrag **1.3.0** unterstützt. Dazu gehören die Ladestromsteuerung gemäß Fahrzeugfreigabe und S-PIN-Anforderungen je Operation. Der Ladestatus an Position 330 wird als übersetzter Klartext gespeichert und angezeigt.
+
 Fahrzeugvariablen entstehen anhand der gelieferten API-Felder. Zusätzliche skalare Felder werden automatisch erfasst. Optionale Funktionen sind Diagnosevariablen, lokale FIN-Informationsvariablen, Archivierung ausgewählter Werte und Mitteilungen zum Ablauf des API-Keys. Fahrzeugbilder werden lokal als Symcon-Medien gespeichert.
 
 ## 1. Voraussetzungen und Kompatibilität
@@ -16,7 +18,7 @@ Fahrzeugvariablen entstehen anhand der gelieferten API-Felder. Zusätzliche skal
 - 17-stellige FIN/VIN und ein für das Fahrzeug gültiger MySkoda API-Key
 - aktive MySkoda/Škoda-Connect-Dienste für die verwendeten Fahrzeugfunktionen
 - Internetzugang von Symcon zur MyŠkoda Public API
-- S-PIN nur für Fahrzeuge/Funktionen, die über die separate API-Funktion `auxiliaryHeating` (Standheizung) gesteuert werden
+- S-PIN für Operationen mit `requiresSpin: true`; im API-Vertrag 1.3.0 betrifft dies den Standheizungsstart
 - Archive Control nur bei Verwendung der optionalen Archivierung
 
 Der API-Key wird in der MySkoda App unter **Profil → Smart Home → Schlüssel erstellen** erzeugt. Dort kann auch die FIN/VIN kopiert werden.
@@ -52,7 +54,7 @@ Anschließend kann unter **Instanz hinzufügen** eine Instanz **MySkoda** angele
 | `Interval` | Abfrageintervall | 300 s; Formularbereich 180–3600 s; Laufzeitminimum 180 s |
 | `EnableRemote` | Remote-Steuerung | an; steuert Standard-Bedienaktionen und die Ausführung von Remote-Befehlen |
 | `ClimateWithoutExternalPower` | Klimatisierung ohne externe Stromversorgung erlauben | an; nur sichtbar und beim Klimastart mitgesendet, wenn `airConditioning.airConditioningWithoutExternalPower` vorhanden und nicht `null` ist |
-| `SPIN` | S-PIN | leer; nur für die separate `auxiliaryHeating`-Standheizung; nicht für normale Klimatisierung oder Laden; sichtbar bei geliefertem Standheizungsstatus oder angebotener Startoperation |
+| `SPIN` | S-PIN | leer; erforderlich bei `requiresSpin: true`; sichtbar bei einer solchen Operation, geliefertem Standheizungsstatus oder angebotener Standheizungs-Startoperation |
 | `ShowDetails` | Diagnose-/API-Statusvariablen | aus; 5–7 Diagnosevariablen |
 | `ShowChargingLocations` | Gespeicherte Ladeorte als Variablen | aus; etwa 1–40 Variablen je Ladeort, bei vielen Timern mehr |
 | `CreateVINVariables` | FIN-Informationsvariablen anlegen | aus; legt 17 lokale String-Variablen an |
@@ -63,11 +65,11 @@ Anschließend kann unter **Instanz hinzufügen** eine Instanz **MySkoda** angele
 
 ### Wofür wird die S-PIN benötigt?
 
-Die **S-PIN wird ausschließlich für die separate Standheizungsfunktion `auxiliaryHeating` benötigt**. Sie wird beim Start über `MSKODA_StartAuxiliaryHeating(...)` beziehungsweise die zugehörige Bedienvariable an die Public API übertragen.
+Das Modul liest **`requiresSpin` aus der passenden Fahrzeugoperation**. Bei `true` wird die konfigurierte S-PIN im Request-Feld `spin` übertragen; fehlt sie, wird der Befehl lokal abgelehnt. Bei `false` wird keine S-PIN gesendet. Eine anfordernde Operation wirkt sich auch auf die Verfügbarkeit ihrer Standard-Bedienaktion aus.
 
-Für die normale elektrische Klimatisierung über `airConditioning` wird keine S-PIN verwendet. Das betrifft Klimatisierung starten/stoppen und die Solltemperatur. Ebenso benötigen Laden, Ladelimit und Lademodus keine S-PIN.
+Laut [API-Changelog 1.3.0](https://public.api.connect.skoda-auto.cz/docs/changelog) benötigt derzeit ausschließlich `startAuxiliaryHeating` eine S-PIN. Für normale elektrische Klimatisierung und Ladebefehle ist sie in diesem API-Vertrag nicht vorgesehen. Fehlt `requiresSpin` in einer älteren gespeicherten Antwort, bleibt der Standheizungsstart S-PIN-pflichtig; andere Befehle übernehmen diese Anforderung nicht pauschal.
 
-Meldet ein Fahrzeug keine separate `auxiliaryHeating`-Funktion und bietet auch keine Operation `startAuxiliaryHeating` an, ist keine S-PIN erforderlich. Das Eingabefeld wird in diesem Fall in der Instanz ausgeblendet. Ein Enyaq mit ausschließlich normaler elektrischer Klimatisierung benötigt für diese Funktionen daher keine S-PIN.
+Das Eingabefeld erscheint bei einer Operation mit S-PIN-Anforderung sowie bei geliefertem Standheizungsstatus oder angebotener Operation `startAuxiliaryHeating`. Andernfalls bleibt es ausgeblendet.
 
 ### Erste Verbindung und Bedienung
 
@@ -99,7 +101,9 @@ Fehlende Variablen erhalten bei der Anlage den vorgesehenen Datentyp, Namen, die
 
 **Ausnahme bei generischen API-Metadaten:** Bei den vier bekannten Feldern für geschätzten Klimazeitpunkt, AC-Ladestrom in Ampere, verfügbare Lademodi und Ladegeschwindigkeit prüft das Modul, ob noch ein generischer Ident-/API-Pfad-Name oder eine generische Darstellung vorhanden ist. Ein solcher Name kann durch die hinterlegte Bezeichnung ersetzt werden. Eine generische Darstellung ohne Icon und Einheit kann bei leerer benutzerdefinierter Darstellung durch die vorgesehene Darstellung als benutzerdefinierte Darstellung ersetzt werden. Positionen werden dabei nicht geändert. Eine pauschale Zusage, dass keinerlei Metadaten nach der Anlage verändert werden, gilt deshalb nicht.
 
-Das Ausschalten einer Erstellungsoption löscht vorhandene Variablen nicht. Laufende API-Werte werden weiterhin aktualisiert, soweit sie geliefert werden. FIN-Variablen werden bei ihrer Erstanlage und bei Änderung der konfigurierten FIN beschrieben. Die Standard-Bedienaktionen werden nach `EnableRemote` und bei der Standheizung zusätzlich nach deren Voraussetzungen gesetzt.
+**Anpassung beim Update auf 1.11.0:** Bei `ChargingState` werden gespeicherte API-Codes bereits beim Übernehmen der Konfiguration ohne neue Fahrzeugabfrage in lesbaren Text übersetzt. Die unveränderten Modul-Standarddarstellungen aus 1.9.8 und 1.10.0 erhalten eine einfache Textanzeige. Bei den Ladestromvariablen kann die bisherige Modul-Standarddarstellung bei passender Fahrzeugfreigabe durch eine Auswahl ersetzt werden. Eigene Präsentationen und Profile sowie Namen, Positionen, Idents und Datentypen bleiben dabei erhalten.
+
+Das Ausschalten einer Erstellungsoption löscht vorhandene Variablen nicht. Laufende API-Werte werden weiterhin aktualisiert, soweit sie geliefert werden. FIN-Variablen werden bei ihrer Erstanlage und bei Änderung der konfigurierten FIN beschrieben. Die Standard-Bedienaktionen werden nach `EnableRemote`, erforderlicher S-PIN und den in Abschnitt 6 beschriebenen Fahrzeugfreigaben gesetzt.
 
 Die folgenden Positionen sind Vorgaben für die **Erstanlage**. Reihenfolge der bekannten Datenpunkte: API-Fahrzeugdaten, abgeleitete Betriebsdaten, lokale FIN-Daten, zusätzliche API-Fahrzeuginformationen. Automatisch erkannte weitere Felder folgen im Bereich ab 2000. **API-Feld** bedeutet Anlage bei vorhandenem, nicht `null` enthaltendem Quellfeld; **Immer** bedeutet unabhängig von Fahrzeugdaten; **Diagnose** erfordert `ShowDetails` für die Anlage. Bekannte Anzeigen sind deutsch, während die Idents als Programmierschnittstelle erhalten bleiben.
 
@@ -124,8 +128,8 @@ API-Pfade beziehen sich, sofern nicht anders angegeben, auf `vehicle` der Fahrze
 | 210 | `AutoUnlockPlug` | Automatische Steckerentriegelung | String | API-Feld | `charging.settings.autoUnlockPlugWhenCharged` |
 | 230 | `BatteryCareTargetSOC` | Battery-Care-Ziel | Integer | API-Feld | `charging.settings.batteryCareModeTargetValueInPercent`; % |
 | 240 | `BatteryCareMode` | Battery Care Mode | String | API-Feld | `charging.settings.chargingCareMode` |
-| 250 | `MaxChargeCurrentAC` | Maximaler AC-Ladestrom | String | API-Feld | `charging.settings.maxChargeCurrentAc`; Status, kein Amperewert |
-| 255 | `APIChargingSettingsMaxChargeCurrentAcAmpere` | Maximaler AC-Ladestrom | Integer | API-Feld | `charging.settings.maxChargeCurrentAcAmpere`; Amperewert mit Einheit A; nur lesbar |
+| 250 | `MaxChargeCurrentAC` | Maximaler AC-Ladestrom | String | API-Feld | `charging.settings.maxChargeCurrentAc`; Auswahl `REDUCED`/`MAXIMUM`, bedienbar bei Freigabe für `chargingCurrent` |
+| 255 | `APIChargingSettingsMaxChargeCurrentAcAmpere` | Maximaler AC-Ladestrom | Integer | API-Feld | `charging.settings.maxChargeCurrentAcAmpere`; Auswahl 5/10/13/32 A, bedienbar bei Freigabe für `maxChargingCurrentAmpere` |
 | 258 | `APIChargingSettingsAvailableChargeModes` | Verfügbare Lademodi | String | API-Feld | `charging.settings.availableChargeModes`; durch Kommas getrennte Liste |
 | 260 | `ChargeMode` | Lademodus | Integer | API-Feld | Index für `charging.settings.preferredChargeMode`; bedienbar |
 | 270 | `TargetSOC` | Ladelimit | Integer | API-Feld | `charging.settings.targetStateOfChargeInPercent`; %; bedienbar |
@@ -137,7 +141,7 @@ API-Pfade beziehen sich, sofern nicht anders angegeben, auf `vehicle` der Fahrze
 | 314 | `PlugLockState` | Ladestecker Verriegelungsstatus | String | API-Feld | `charging.status.plugLockState`; Verriegelungszustand des Steckers |
 | 320 | `RemainingChargingTime` | Restladezeit | Integer | API-Feld | `charging.status.remainingTimeToFullyChargedInMinutes`; min |
 | 325 | `APIChargingStatusChargingRateInKilometersPerHour` | Ladegeschwindigkeit | Float | API-Feld | `charging.status.chargingRateInKilometersPerHour`; km/h; Speicherung als Float, Anzeige mit einer Nachkommastelle |
-| 330 | `ChargingState` | Ladestatus | String | API-Feld | `charging.status.state` |
+| 330 | `ChargingState` | Ladestatus | String | API-Feld | übersetzter Klartext aus `charging.status.state`, z. B. „Laden aktiv“ oder „Ladefehler“ |
 | 335 | `ChargingErrorReason` | Ladefehler Ursache | String | API-Feld | `charging.status.chargingErrorReason`; nur bei `CHARGING_ERROR` vorhanden, nach Rückkehr zu normalem Status geleert |
 | 340 | `ChargeType` | Ladeart | String | API-Feld | `charging.status.chargeType` |
 | 360 | `FuelLevelPercent` | Tankfüllstand | Integer | API-Feld | `fuelStatus.primaryEngineRange.currentFuelLevelInPercent`; % |
@@ -166,7 +170,7 @@ Die drei Verriegelungswerte werden getrennt aus den jeweiligen Feldern gelesen. 
 | Position | Ident | Anzeige | Typ | Anlage | Bedeutung |
 |---:|---|---|---|---|---|
 | 900 | `Climate` | Klimatisierung | Boolean | API-Feld | aus `airConditioning.state` abgeleitet; Start/Stopp bedienbar |
-| 905 | `AuxiliaryHeating` | Standheizung | Boolean | API-Feld | aus `auxiliaryHeating.state` abgeleitet; Standardaktion nur mit Remote-Freigabe, S-PIN und angebotenen Start-/Stopp-Operationen |
+| 905 | `AuxiliaryHeating` | Standheizung | Boolean | API-Feld | aus `auxiliaryHeating.state` abgeleitet; Standardaktion bei Remote-Freigabe, angebotenen Start-/Stopp-Operationen und gegebenenfalls erforderlicher S-PIN |
 | 910 | `Charging` | Laden | Boolean | API-Feld | aus `charging.status.state` abgeleitet; wahr bei `CHARGING` oder `CONSERVING`; Start/Stopp bedienbar |
 | 920 | `LastUpdate` | Letzte Aktualisierung | Integer | Immer | lokaler Unix-Zeitstempel des letzten erfolgreichen Fahrzeugabrufs |
 | 930 | `ApiKeyWarning` | API-Key Warnung | Boolean | Immer | bekanntes Ablaufdatum erreicht oder höchstens 30 Tage entfernt |
@@ -178,7 +182,7 @@ Die drei Verriegelungswerte werden getrennt aus den jeweiligen Feldern gelesen. 
 
 `Climate` ist wahr bei `ON`, `COOLING`, `HEATING`, `HEATING_AUXILIARY` oder `VENTILATION`. Andere gelieferte, nicht leere Klimazustände ergeben `false`; fehlt der Klimazustand, bleibt der Wert erhalten. Für genaue Zustandsauswertungen ist `ClimateState` zu verwenden.
 
-`Charging` wird bei `READY_FOR_CHARGING`, `CONNECT_CABLE`, `CHARGING_INTERRUPTED` oder `ERROR` auf `false` gesetzt. Ein fehlender oder unbekannter Ladestatus lässt den Bedienwert unverändert. `ChargingState` übernimmt gelieferte Strings; ein fehlender oder mit `null` gelieferter Zustand überschreibt einen vorhandenen Wert nicht. Noch nie gelieferte Ladefelder erhalten keine Platzhaltervariablen.
+`Charging` wird bei `READY_FOR_CHARGING`, `CONNECT_CABLE`, `CHARGING_INTERRUPTED`, `CHARGING_ERROR` oder `ERROR` auf `false` gesetzt. Ein fehlender oder unbekannter Ladestatus lässt den Bedienwert unverändert. `ChargingState` speichert den übersetzten Anzeigetext; ein fehlender oder mit `null` gelieferter Zustand überschreibt einen vorhandenen Text nicht. Noch nie gelieferte Ladefelder erhalten keine Platzhaltervariablen.
 
 `AuxiliaryHeating` ist bei `ON`, `HEATING`, `HEATING_AUXILIARY` oder `VENTILATION` wahr und bei `OFF` falsch. Fehlende oder andere Zustände ändern den bisherigen Bedienwert nicht. Der genaue API-Zustand steht getrennt in `APIAuxiliaryHeatingState`.
 
@@ -234,26 +238,28 @@ Ohne aktiviertes `ShowChargingLocations` stehen die Profile weiterhin vollständ
 
 ## 5. Zustände und Einheiten
 
-| Datenpunktgruppe | In den Darstellungen hinterlegte Werte |
+| Datenpunktgruppe | Anzeigeoptionen beziehungsweise gespeicherte Texte |
 |---|---|
 | Türen, Fenster, Schiebedach, Kofferraum, Motorhaube | `CLOSED`, `OPEN`, `UNSUPPORTED`, `UNKNOWN` |
 | `DoorsLocked`, `Locked` | `YES`, `NO`, `OPENED`, `TRUNK_OPENED`, `UNKNOWN` |
 | `ReliableLockStatus` | `LOCKED`, `UNLOCKED`, `UNKNOWN` |
 | Licht und Scheibenheizung | `OFF`, `ON`, `INVALID`, `UNKNOWN` |
 | `ClimateState` | `OFF`, `ON`, `COOLING`, `HEATING`, `HEATING_AUXILIARY`, `VENTILATION`, `INVALID`, `UNKNOWN` |
-| `ChargingState` | `READY_FOR_CHARGING`, `CHARGING`, `CONSERVING`, `CONNECT_CABLE`, `CHARGING_INTERRUPTED`, `ERROR`, `UNKNOWN` |
+| `ChargingState` | Ladebereit, Laden aktiv, Ladeerhaltung, Ladekabel anschließen, Laden unterbrochen, Ladefehler, Fehler, Unbekannt |
 | `PlugConnectionState` | `CONNECTED`, `DISCONNECTED`, `UNKNOWN` |
 | `PlugLockState` | `LOCKED`, `UNLOCKED`, `UNKNOWN` |
 | `ParkingState` | `PARKED`, `IN_MOTION`, `MOVING`, `DRIVING`, `UNKNOWN` |
 | `ChargeType` | `AC`, `DC`, `OFF` |
 | `BatteryCareMode` | `ACTIVATED`, `DEACTIVATED`, `ACTIVE`, `INACTIVE`, `UNKNOWN` |
-| `MaxChargeCurrentAC` | `MAXIMUM`, `REDUCED`, `UNKNOWN` |
+| `MaxChargeCurrentAC` | Auswahl `MAXIMUM`, `REDUCED`; weitere gelieferte Strings bleiben Lesewerte |
 | `AutoUnlockPlug` | `OFF`, `ON`, `PERMANENT`, `UNKNOWN` |
 | Fahrzeug-/Antriebstyp | `GASOLINE`, `DIESEL`, `ELECTRIC`, `BEV`, `HYBRID`, `PHEV`, `UNKNOWN` |
 | `APIAuxiliaryHeatingState` | `OFF`, `ON`, `HEATING`, `VENTILATION`, `UNKNOWN` |
 | `APIActiveVentilationState` | `OFF`, `ON`, `UNKNOWN` |
 
-Dies sind die im Modul bekannten Anzeigeoptionen, keine Zusage, dass ein Fahrzeug alle Werte liefert. Unbekannte String-Zustände bleiben als API-Wert auswertbar. API-Enums werden überwiegend in Großschreibung übernommen. Eine Anzeigeoption `UNKNOWN` bedeutet nicht, dass fehlende Felder automatisch darauf gesetzt werden.
+Dies sind die im Modul bekannten Anzeigeoptionen, keine Zusage, dass ein Fahrzeug alle Werte liefert. API-Enums werden überwiegend in Großschreibung übernommen. `ChargingState` enthält ab 1.11.0 bereits den übersetzten Text; unbekannte zukünftige Ladezustände werden lesbar aufbereitet. Eine Anzeigeoption `UNKNOWN` bedeutet nicht, dass fehlende Felder automatisch darauf gesetzt werden.
+
+**Hinweis für Skripte:** `GetValue()` für `ChargingState` liefert beispielsweise „Laden aktiv“ statt `CHARGING` und „Ladefehler“ statt `CHARGING_ERROR`. Vergleiche mit den bisherigen API-Codes müssen angepasst werden. Wer den unveränderten Code benötigt, kann ihn aus `vehicle.charging.status.state` der über `MSKODA_GetLastVehicleResponseRaw()` gelesenen Fahrzeugantwort entnehmen. Diese Funktion kann auch eine spätere API-Fehlerantwort liefern; Struktur und Inhalt sind vor dem Zugriff zu prüfen.
 
 ### Fehlende und veraltete Werte
 
@@ -281,7 +287,9 @@ Die interne Verfügbarkeitsliste enthält die gemeldeten `availableChargeModes` 
 
 ## 6. Remote-Befehle und Visualisierung
 
-Die Bedienvariablen sind `Charging`, `TargetSOC`, `ChargeMode`, `Climate`, `TargetTemperature` und `AuxiliaryHeating`, soweit die zugehörigen Daten geliefert und die Variablen angelegt wurden. `EnableRemote` muss eingeschaltet sein. Für die Standardaktion von `AuxiliaryHeating` sind zusätzlich eine hinterlegte S-PIN sowie angebotene `startAuxiliaryHeating`- und `stopAuxiliaryHeating`-Operationen nötig. Die übrigen Bedienvariablen erhalten ihre Standardaktion bei eingeschalteter Remote-Steuerung; dies allein bestätigt keine Fahrzeugunterstützung oder erfolgreiche Ausführung.
+Die Bedienvariablen sind `Charging`, `TargetSOC`, `ChargeMode`, `Climate`, `TargetTemperature`, `AuxiliaryHeating` sowie fahrzeugabhängig `MaxChargeCurrentAC` oder `APIChargingSettingsMaxChargeCurrentAcAmpere`, soweit die zugehörigen Daten geliefert und die Variablen angelegt wurden. `EnableRemote` muss eingeschaltet sein. Für Operationen mit S-PIN-Anforderung muss eine S-PIN vorliegen. Die Standardaktion von `AuxiliaryHeating` benötigt außerdem angebotene Start- und Stopp-Operationen. Eine freigegebene Bedienaktion bestätigt keine erfolgreiche Ausführung im Fahrzeug.
+
+Für die Ladestromsteuerung muss `setChargingCurrent` genau einen der Parameter `chargingCurrent` oder `maxChargingCurrentAmpere` anbieten. Die dazu passende Variable erhält die Standardaktion und eine Auswahl für `REDUCED`/`MAXIMUM` beziehungsweise 5, 10, 13 oder 32 A. Bei fehlender Freigabe, ausgeschalteter Remote-Steuerung oder fehlender erforderlicher S-PIN zeigt die vom Modul verwaltete Darstellung den Wert als normale Anzeige; sobald die Voraussetzungen wieder erfüllt sind, erscheint die Auswahl erneut. Eigene Präsentationen bleiben erhalten. Ohne eindeutige Freigabe bleibt die Ladestromaktion deaktiviert; aus älteren Lesewerten wird keine Schreibunterstützung abgeleitet.
 
 ### Verwendung in Symcon
 
@@ -304,7 +312,9 @@ if ($climateId === false || !IPS_VariableExists($climateId)) {
 RequestAction($climateId, true);
 ```
 
-Seit MyŠkoda Public API 1.2.0 wird außerdem `CHARGING_ERROR` mit dem optionalen Fehlergrund `chargingErrorReason` ausgewertet. Vorhandene Ladezustands-Idents werden weiterverwendet.\n\nBattery Care Mode, maximaler AC-Ladestrom, automatische Steckerentriegelung, Scheibenheizung und Standheizungsdauer sind im Modul lesbare Werte. Dafür stellt das Modul keine Schreibmethoden bereit. Klima-Timer, intelligentes Klimatisieren und Sitzheizungssteuerung gehören ebenfalls nicht zur implementierten Bedienung. Ladeprofile werden getrennt über die PHP-Schnittstelle verarbeitet.
+Seit MyŠkoda Public API 1.2.0 wird außerdem `CHARGING_ERROR` mit dem optionalen Fehlergrund `chargingErrorReason` ausgewertet. Vorhandene Ladezustands-Idents werden weiterverwendet.
+
+Battery Care Mode, automatische Steckerentriegelung, Scheibenheizung und Standheizungsdauer sind im Modul lesbare Werte. Dafür stellt das Modul keine Schreibmethoden bereit. Klima-Timer, intelligentes Klimatisieren und Sitzheizungssteuerung gehören ebenfalls nicht zur implementierten Bedienung. Ladeprofile werden getrennt über die PHP-Schnittstelle verarbeitet.
 
 ## 7. Öffentliche PHP-Funktionen
 
@@ -319,8 +329,10 @@ Seit MyŠkoda Public API 1.2.0 wird außerdem `CHARGING_ERROR` mit dem optionale
 | `MSKODA_GetRemoteOperations(12345);` | string | gespeicherte Remote-Operationen als JSON lesen |
 | `MSKODA_SetChargingLimit(12345, 80);` | bool | Ladelimit setzen; Wert auf 50–100 % begrenzt |
 | `MSKODA_SetChargeMode(12345, 'MANUAL');` | bool | bekannten und erlaubten Lademodus setzen |
+| `MSKODA_SetChargingCurrent(12345, 'REDUCED');` | bool | AC-Ladestrommodus `REDUCED` oder `MAXIMUM` setzen; benötigt Freigabe für `chargingCurrent` |
+| `MSKODA_SetMaxChargingCurrent(12345, 10);` | bool | maximalen AC-Ladestrom auf 5, 10, 13 oder 32 A setzen; benötigt Freigabe für `maxChargingCurrentAmpere` |
 | `MSKODA_UpdateChargingProfile(12345, 1, $profileJson);` | bool | Ladeprofil anhand des OpenAPI-Schemas übertragen |
-| `MSKODA_StartAuxiliaryHeating(12345);` | bool | Standheizung starten; S-PIN erforderlich; Zieltemperatur nur bei entsprechend gelieferten Fahrzeugdaten |
+| `MSKODA_StartAuxiliaryHeating(12345);` | bool | Standheizung starten; S-PIN gemäß `requiresSpin`; Zieltemperatur und Modus nur bei ausdrücklicher Parameterfreigabe |
 | `MSKODA_StopAuxiliaryHeating(12345);` | bool | Standheizung stoppen |
 | `MSKODA_StartVentilation(12345);` | bool | aktive Lüftung starten |
 | `MSKODA_StopVentilation(12345);` | bool | aktive Lüftung stoppen |
@@ -328,6 +340,19 @@ Seit MyŠkoda Public API 1.2.0 wird außerdem `CHARGING_ERROR` mit dem optionale
 | `MSKODA_RefreshVehicleImage(12345);` | bool | Hauptbild und ableitbare Zusatzansichten aus gespeicherten URLs erneut laden; Rückgabewert bezieht sich auf das Hauptbild |
 
 Die lesenden Cache-Funktionen verursachen keine Fahrzeuganfrage. `RefreshVehicleImage` lädt Bilder, ruft jedoch nicht selbst neue Fahrzeugdaten ab. Ein erfolgreicher Rückgabewert bedeutet nicht, dass alle Zusatzansichten existieren oder erfolgreich geladen wurden.
+
+### Ladestrom einstellen
+
+Die beiden Funktionen verwenden `PUT /api/v1/vehicles/{vin}/charging/current`. Die gespeicherte Operation `setChargingCurrent` bestimmt, welche Funktion zum Fahrzeug passt:
+
+| Gemeldeter Parameter | PHP-Funktion | Gültige Werte |
+|---|---|---|
+| `chargingCurrent` | `MSKODA_SetChargingCurrent(12345, 'REDUCED')` | `REDUCED`, `MAXIMUM` |
+| `maxChargingCurrentAmpere` | `MSKODA_SetMaxChargingCurrent(12345, 10)` | Integer 5, 10, 13, 32 |
+
+Der Request enthält genau eines der beiden Ladestromfelder. Eine S-PIN kommt nur bei entsprechender Operationsanforderung hinzu. Die Funktionen benötigen gültige Zugangsdaten, `EnableRemote` und passende gespeicherte Operationsmetadaten, aber keine bereits angelegte Ladestromvariable. Ist die passende Variable vorhanden, wird ihr Wert während der Übertragung gesetzt und bei Ablehnung zurückgenommen.
+
+Eine fehlende Operation, eine leere oder mehrdeutige Parameterliste sowie ein unpassender Wert führen zu `false`, ohne den Ladestrombefehl zu senden. Eine leere Liste kann laut API auf vorübergehend nicht abrufbare Ladeeinstellungen hinweisen; Fahrzeugdaten später erneut aktualisieren. Die Antwort `202` bestätigt die API-Annahme, nicht die tatsächliche Umsetzung im Fahrzeug.
 
 ### Standheizungsstart
 
@@ -341,13 +366,15 @@ public function StartAuxiliaryHeating(
 ): bool
 ```
 
-Für den üblichen Start genügt `MSKODA_StartAuxiliaryHeating(12345);`. Der Request enthält die konfigurierte S-PIN. Die Zieltemperatur wird ausschließlich übertragen, wenn die Operation `startAuxiliaryHeating` sie über `vehicleDependentParameters` ausdrücklich unterstützt **und** `vehicle.auxiliaryHeating.targetTemperature` sowohl `value` als auch `unit` liefert. Der Parameter `TargetTemperature` wird dabei auf 16–30 begrenzt; die Einheit stammt aus den Standheizungsdaten des Fahrzeugs.
+Für den üblichen Start genügt `MSKODA_StartAuxiliaryHeating(12345);`. Der Request enthält die konfigurierte S-PIN, wenn die Operation sie über `requiresSpin` anfordert; bei fehlendem Feld greift für diesen Start weiterhin die S-PIN-Pflicht. Die Zieltemperatur wird ausschließlich übertragen, wenn die Operation `startAuxiliaryHeating` sie über `vehicleDependentParameters` ausdrücklich unterstützt **und** `vehicle.auxiliaryHeating.targetTemperature` sowohl `value` als auch `unit` liefert. Der Parameter `TargetTemperature` wird dabei auf 16–30 begrenzt; die Einheit stammt aus den Standheizungsdaten des Fahrzeugs.
 
-**`DurationMinutes` wird weiterhin nicht gesendet.** Der optionale Parameter `Mode` (`HEATING` oder `VENTILATION`) wird nun nur bei ausdrücklich gemeldeter Unterstützung für `startMode` übertragen. Fehlt die Freigabeliste, wird ausschließlich die S-PIN gesendet und die übrigen Parameter werden bewusst ausgelassen, um HTTP 422 zu vermeiden. `AuxiliaryHeatingDuration` zeigt lediglich eine vom Fahrzeug gelieferte Dauer an. Die separate aktive Lüftung verwendet `StartVentilation` und `StopVentilation`, nicht den wirkungslosen Modusparameter des Standheizungsstarts.
+**`DurationMinutes` wird weiterhin nicht gesendet.** Der optionale Parameter `Mode` (`HEATING` oder `VENTILATION`) wird bei ausdrücklich gemeldeter Unterstützung als `startMode` übertragen. Fehlt die Freigabeliste, werden Zieltemperatur und Startmodus ausgelassen; die S-PIN wird unabhängig davon nach `requiresSpin` behandelt. `AuxiliaryHeatingDuration` zeigt lediglich eine vom Fahrzeug gelieferte Dauer an. Die separate aktive Lüftung verwendet die eigenen Operationen `StartVentilation` und `StopVentilation`.
 
 ## 8. API-Anbindung und Zwischenspeicher
 
 API-Basis: `https://public.api.connect.skoda-auto.cz`. Fahrzeugabruf: `GET /api/v1/vehicles/{vin}`. Fahrzeuganfragen tragen den Header `X-API-Key`. Verbindungsaufbau und Gesamtanfrage haben Zeitlimits von 5 beziehungsweise 25 Sekunden.
+
+Die Anpassung an API-Vertrag 1.3.0 folgt dem offiziellen [Changelog](https://public.api.connect.skoda-auto.cz/docs/changelog) und der [OpenAPI-Definition](https://public.api.connect.skoda-auto.cz/docs/myskoda-public-api.yaml). Die Basisadresse und die `/api/v1`-Pfade bleiben unverändert. `operations[].vehicleDependentParameters` ist eine Objektliste mit Einträgen wie `{"name":"chargingCurrent"}`. Das Modul toleriert zusätzlich String-Einträge; eine fehlende Parameterfreigabe wird dadurch nicht ersetzt.
 
 Die öffentliche OpenAPI-Definition `/v3/api-docs` wird ohne Fahrzeug-Key abgerufen; die daraus ermittelten Operationen werden für 24 Stunden zwischengespeichert. Sie werden für Operationen und Payloads von Ladelimit, Lademodus und Ladeprofilen benötigt. Bei fehlgeschlagenem Neuladen wird ein vorhandener Cache weiterverwendet. Fehlt eine erforderliche Operation, wird der entsprechende Befehl abgelehnt.
 
@@ -405,7 +432,7 @@ Bei API-Störungen ist der letzte gültige Arbeitsdatensatz weiterhin vorhanden;
 
 ## 12. Datenschutz und externe Dienste
 
-Das Modul kommuniziert für Fahrzeugdaten und Remote-Befehle mit der Public API, für das Schema mit deren OpenAPI-Endpunkt und für die Bilder mit dem genannten Renderhost. Die FIN-Interpretation benötigt keinen externen Dienst. FIN/VIN und API-Key werden für Fahrzeuganfragen verwendet; die S-PIN ist Bestandteil des Standheizungs-Startbefehls.
+Das Modul kommuniziert für Fahrzeugdaten und Remote-Befehle mit der Public API, für das Schema mit deren OpenAPI-Endpunkt und für die Bilder mit dem genannten Renderhost. Die FIN-Interpretation benötigt keinen externen Dienst. FIN/VIN und API-Key werden für Fahrzeuganfragen verwendet; die S-PIN wird nur bei einer entsprechenden Operationsanforderung übertragen.
 
 Die reguläre HTTP-Debugzeile maskiert die konfigurierte FIN im Anfragepfad. Das ist keine vollständige Anonymisierung aller möglichen Fehlertexte. Insbesondere ist die rohe Fahrzeugantwort bewusst **nicht anonymisiert**. Sie kann Kennzeichen, FIN, Standort, Render-URLs und weitere persönliche Daten enthalten. Vor Weitergabe müssen diese Angaben geprüft und entfernt werden. API-Key und S-PIN dürfen niemals veröffentlicht werden.
 

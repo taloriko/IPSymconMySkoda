@@ -88,6 +88,16 @@ trait MySkodaCommandTrait
         }
 
         switch ($Ident) {
+            case 'MaxChargeCurrentAC':
+            case 'APIChargingSettingsMaxChargeCurrentAcAmpere':
+                if (($Ident === 'MaxChargeCurrentAC' && !is_string($Value))
+                    || ($Ident === 'APIChargingSettingsMaxChargeCurrentAcAmpere' && !is_int($Value))) {
+                    $this->rejectDirectCommand('Charging current', $this->Translate('Invalid charging current value.'));
+                    return;
+                }
+                $this->setChargingCurrentValue($Value);
+                return;
+
             case 'Charging':
                 $desired = (bool) $Value;
                 $this->executeOptimisticCommand(
@@ -179,6 +189,85 @@ trait MySkodaCommandTrait
         );
     }
 
+    public function SetChargingCurrent(string $Current): bool
+    {
+        return $this->setChargingCurrentValue($Current);
+    }
+
+    public function SetMaxChargingCurrent(int $Ampere): bool
+    {
+        return $this->setChargingCurrentValue($Ampere);
+    }
+
+    private function chargingCurrentParameter(): ?string
+    {
+        $supported = array_values(array_intersect(
+            ['chargingCurrent', 'maxChargingCurrentAmpere'],
+            $this->vehicleOperationParameterNames('setChargingCurrent')
+        ));
+        // The API names exactly one representation. An empty list can mean
+        // temporarily unavailable settings; never guess from old readback data.
+        return count($supported) === 1 ? $supported[0] : null;
+    }
+
+    private function chargingCurrentBody(string|int $value): array
+    {
+        if (!$this->vehicleOperationAvailable('setChargingCurrent')) {
+            throw new RuntimeException($this->Translate('Changing the charging current is not supported by this vehicle.'));
+        }
+
+        $parameter = $this->chargingCurrentParameter();
+        if ($parameter === null) {
+            throw new RuntimeException($this->Translate('Charging current settings are currently unavailable. Update the vehicle data and try again.'));
+        }
+
+        if ($parameter === 'chargingCurrent') {
+            $mode = is_string($value) ? strtoupper(trim($value)) : '';
+            if (!in_array($mode, ['REDUCED', 'MAXIMUM'], true)) {
+                throw new InvalidArgumentException($this->Translate('This vehicle accepts only REDUCED or MAXIMUM for the charging current.'));
+            }
+            return ['chargingCurrent' => $mode];
+        }
+
+        if (!is_int($value) || !in_array($value, [5, 10, 13, 32], true)) {
+            throw new InvalidArgumentException($this->Translate('This vehicle accepts only 5, 10, 13 or 32 ampere for the charging current.'));
+        }
+        return ['maxChargingCurrentAmpere' => $value];
+    }
+
+    private function chargingCurrentControlEnabled(bool $ampere): bool
+    {
+        return $this->ReadPropertyBoolean('EnableRemote')
+            && $this->chargingCurrentParameter() === ($ampere ? 'maxChargingCurrentAmpere' : 'chargingCurrent')
+            && $this->operationSpinAvailable('setChargingCurrent');
+    }
+
+    private function setChargingCurrentValue(string|int $value): bool
+    {
+        try {
+            $body = $this->chargingCurrentBody($value);
+        } catch (RuntimeException|InvalidArgumentException $error) {
+            return $this->rejectDirectCommand('Charging current', $error->getMessage());
+        }
+
+        $parameter = array_key_first($body);
+        $ident = $parameter === 'chargingCurrent' ? 'MaxChargeCurrentAC' : 'APIChargingSettingsMaxChargeCurrentAcAmpere';
+        $desired = $body[$parameter];
+        $command = fn (): bool => $this->sendCommand(
+            'PUT',
+            '/api/v1/vehicles/' . rawurlencode(strtoupper(trim($this->ReadPropertyString('VIN')))) . '/charging/current',
+            $body,
+            'setChargingCurrent'
+        );
+
+        $id = @$this->GetIDForIdent($ident);
+        $type = is_string($desired) ? VARIABLETYPE_STRING : VARIABLETYPE_INTEGER;
+        if ($id !== false && IPS_VariableExists($id) && (int) IPS_GetVariable($id)['VariableType'] === $type) {
+            return $this->executeOptimisticCommand($ident, $desired, 'Charging current', $command);
+        }
+        return $this->executeDirectCommand('SetChargingCurrent', 'Charging current', $command);
+    }
+
     public function SetChargeMode(string $Mode): bool
     {
         $Mode = strtoupper(trim($Mode));
@@ -223,7 +312,7 @@ trait MySkodaCommandTrait
         return $this->executeDirectCommand(
             'UpdateChargingProfile',
             'Charging profile',
-            fn (): bool => $this->sendCommand((string) $operation['method'], $path, $body)
+            fn (): bool => $this->sendCommand((string) $operation['method'], $path, $body, 'updateChargingProfile')
         );
     }
 
@@ -233,7 +322,7 @@ trait MySkodaCommandTrait
         string $Mode = 'HEATING'
     ): bool {
         $spin = trim($this->ReadPropertyString('SPIN'));
-        if ($spin === '') {
+        if ($this->vehicleOperationRequiresSpin('startAuxiliaryHeating') && $spin === '') {
             return $this->rejectDirectCommand(
                 'Auxiliary heating',
                 $this->Translate('S-PIN is missing')
@@ -250,39 +339,20 @@ trait MySkodaCommandTrait
                 '/api/v1/vehicles/'
                     . rawurlencode(strtoupper(trim($this->ReadPropertyString('VIN'))))
                     . '/auxiliary-heating/start',
-                $body
+                $body,
+                'startAuxiliaryHeating'
             )
         );
     }
 
     private function auxiliaryHeatingStartBody(string $spin, float $targetTemperature, string $mode = 'HEATING'): array
     {
-        // API 1.2: optional body fields must be explicitly advertised by the
-        // matching vehicle operation. Older vehicles without this metadata
-        // receive only the mandatory S-PIN to avoid HTTP 422 errors.
-        $body = ['spin' => $spin];
+        // Optional body fields must be explicitly advertised by the matching
+        // operation. A missing list does not imply support for either field.
+        $body = $this->vehicleOperationRequiresSpin('startAuxiliaryHeating') ? ['spin' => $spin] : [];
         $raw = json_decode($this->ReadAttributeString('RawData'), true);
         $vehicle = is_array($raw['vehicle'] ?? null) ? $raw['vehicle'] : [];
-        $operations = $vehicle['operations'] ?? $vehicle['remoteOperations'] ?? [];
-        $supportedParameters = [];
-        if (is_array($operations)) {
-            foreach ($operations as $operation) {
-                if (!is_array($operation)
-                    || strcasecmp((string) ($operation['name'] ?? $operation['operationId'] ?? ''), 'startAuxiliaryHeating') !== 0) {
-                    continue;
-                }
-
-                $parameters = $operation['vehicleDependentParameters'] ?? [];
-                if (is_array($parameters)) {
-                    foreach ($parameters as $parameter) {
-                        if (is_string($parameter) && $parameter !== '') {
-                            $supportedParameters[$parameter] = true;
-                        }
-                    }
-                }
-                break;
-            }
-        }
+        $supportedParameters = array_fill_keys($this->vehicleOperationParameterNames('startAuxiliaryHeating'), true);
 
         if (isset($supportedParameters['targetTemperature'])) {
             $target = $this->path($vehicle, 'auxiliaryHeating.targetTemperature', null);

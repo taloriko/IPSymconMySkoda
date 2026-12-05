@@ -28,6 +28,7 @@ trait MySkodaCoreTrait
         $this->RegisterAttributeString('OpenApiOperations', '');
         $this->RegisterAttributeInteger('OpenApiUpdatedAt', 0);
         $this->RegisterAttributeString('AvailableChargeModes', '[]');
+        $this->RegisterAttributeString('ChargingCurrentPresentations', '{}');
         $this->RegisterAttributeInteger('RateLimitLimit', -1);
         $this->RegisterAttributeInteger('RateLimitRemaining', -1);
         $this->RegisterAttributeInteger('RateLimitResetAt', 0);
@@ -433,7 +434,8 @@ trait MySkodaCoreTrait
                 $element['visible'] = $this->vehicleProvidesValue('airConditioning.airConditioningWithoutExternalPower');
             } elseif ($name === 'SPIN') {
                 $element['visible'] = $this->vehicleProvidesValue('auxiliaryHeating.state')
-                    || $this->vehicleOperationAvailable('startAuxiliaryHeating');
+                    || $this->vehicleOperationAvailable('startAuxiliaryHeating')
+                    || $this->anyVehicleOperationRequiresSpin();
             }
 
             if (isset($element['items']) && is_array($element['items'])) {
