@@ -48,10 +48,10 @@ Die Verarbeitung von Standheizungsdaten ist mit automatisierten Verbrenner-Prüf
 |---|---|:---:|:---:|---|---|---|---|
 | `state` | API Standheizungsstatus | ⚪ | ⚪ | String | Modul kennt `OFF` / `ON` / `HEATING` / `VENTILATION` / `UNKNOWN`; weitere Strings bleiben auswertbar | `OFF` | `APIAuxiliaryHeatingState`; zusätzlich abgeleiteter Boolean `AuxiliaryHeating` |
 | `durationInSeconds` | Standheizungsdauer | ⚪ | ⚪ | Integer | Dauer in Sekunden | `2400` | `AuxiliaryHeatingDuration` speichert gerundete Minuten, hier 40; nur lesbar |
-| `targetTemperature.value` | Standheizung: Zieltemperatur | ⚪ | ⚪ | Number | gelieferter Zahlenwert | `22` | Bei vorhandenen Temperaturdaten wird der Zielwert beim Start berücksichtigt; kein praktischer Nachweis |
+| `targetTemperature.value` | Standheizung: Zieltemperatur | ⚪ | ⚪ | Number | gelieferter Zahlenwert | `22` | Zielwert beim Start nur bei Parameterfreigabe und vorhandenen Temperaturdaten; kein praktischer Nachweis |
 | `targetTemperature.unit` | Standheizung: Temperatureinheit | ⚪ | ⚪ | String | gelieferte Einheit | `CELSIUS` | Beim Start nur zusammen mit geliefertem `value` ausgewertet |
 
-Die Standardaktion der Standheizung benötigt `EnableRemote`, eine S-PIN und angebotene Start-/Stopp-Operationen. Die PHP-Parameter `DurationMinutes` und `Mode` werden nicht gesendet und verändern den Standheizungsstart nicht. Die gemeldete Dauer ist kein einstellbarer Laufzeitwert.
+Die Standardaktion der Standheizung benötigt `EnableRemote`, angebotene Start-/Stopp-Operationen und eine S-PIN, falls `requiresSpin` sie anfordert. Bei fehlendem `requiresSpin` bleibt der Standheizungsstart S-PIN-pflichtig. `Mode` (`HEATING` oder `VENTILATION`) wird als `startMode` gesendet, wenn dieser Parameter ausdrücklich unterstützt wird. `DurationMinutes` wird weiterhin nicht übertragen; die gemeldete Dauer ist kein einstellbarer Laufzeitwert.
 
 ## vehicle.charging
 
@@ -63,8 +63,8 @@ Die Standardaktion der Standheizung benötigt `EnableRemote`, eine S-PIN und ang
 | `settings.availableChargeModes` | Verfügbare Lademodi | ✅ | ⚪ | Array[String] | `MANUAL` / `TIMER` / `TIMER_CHARGING_WITH_CLIMATISATION` / `PREFERRED_CHARGING_TIMES` / `ONLY_OWN_CURRENT` / `IMMEDIATE_DISCHARGING` / `HOME_STORAGE_CHARGING` / `OTHER` / `OFF` | `["MANUAL"]` | Gemeldete Auswahl; `APIChargingSettingsAvailableChargeModes` unabhängig von Diagnoseoption, `APIAvailableChargeModes` als zusätzliche Diagnoseansicht |
 | `settings.batteryCareModeTargetValueInPercent` | Battery-Care-Ziel | ✅ | ⚪ | Integer | 0–100 % | `80` | Nur lesbar |
 | `settings.chargingCareMode` | Battery Care Mode | ✅ | ⚪ | String | `ACTIVATED` / `DEACTIVATED` | `ACTIVATED` | Nur lesbar |
-| `settings.maxChargeCurrentAc` | Maximaler AC-Ladestrom | ✅ | ⚪ | String | `MAXIMUM` / `REDUCED` | `MAXIMUM` | Status, kein Amperewert; nur lesbar |
-| `settings.maxChargeCurrentAcAmpere` | Maximaler AC-Ladestrom in Ampere | ⚪ | ⚪ | Integer | gelieferter Amperewert | `10` | Codeprüfung mit Prüfdaten; `APIChargingSettingsMaxChargeCurrentAcAmpere` mit Einheit A; nur lesbar |
+| `settings.maxChargeCurrentAc` | Maximaler AC-Ladestrom | ✅ | ⚪ | String | `MAXIMUM` / `REDUCED` | `MAXIMUM` | Lesewert praktisch nachgewiesen; ab 1.11.0 bedienbar bei Freigabe für `chargingCurrent`, Schreibbefehl noch nicht praktisch geprüft |
+| `settings.maxChargeCurrentAcAmpere` | Maximaler AC-Ladestrom in Ampere | ⚪ | ⚪ | Integer | gelieferter Amperewert | `10` | `APIChargingSettingsMaxChargeCurrentAcAmpere`; Auswahl 5/10/13/32 A bei Freigabe für `maxChargingCurrentAmpere`; nur automatisiert geprüft |
 | `settings.preferredChargeMode` | Lademodus | ✅ | ⚪ | String | Bekannte Lademodi wie oben | `MANUAL` | Aktuell gewählter Modus; Modulvariable `ChargeMode` verwendet einen Integer-Index |
 | `settings.targetStateOfChargeInPercent` | Ladelimit | ✅ | ⚪ | Integer | Bedienbereich 50–100 % | `80` | Oberfläche mit 10-%-Schritten; PHP-Werte werden nicht auf dieses Raster gerundet |
 | `status.battery.remainingCruisingRangeInMeters` | Reichweite | ✅ | ⚪ | Integer | ≥ 0 m | `385000` | Im Modul gerundet in km ausgegeben |
@@ -76,7 +76,8 @@ Die Standardaktion der Standheizung benötigt `EnableRemote`, eine S-PIN und ang
 | `status.plugConnectionState` | Ladestecker Anschlussstatus | ✅ | ⚪ | String | `CONNECTED` / `DISCONNECTED`; Modul kennt auch `UNKNOWN` | `DISCONNECTED` | Am Enyaq 80 2022 am 28.09.2026 mit `DISCONNECTED` geprüft; `CONNECTED` noch zu prüfen. Fehlende oder `null` enthaltende Felder überschreiben einen vorhandenen Wert nicht |
 | `status.plugLockState` | Ladestecker Verriegelungsstatus | ✅ | ⚪ | String | `LOCKED` / `UNLOCKED`; Modul kennt auch `UNKNOWN` | `UNLOCKED` | Am Enyaq 80 2022 am 28.09.2026 mit `UNLOCKED` geprüft; `LOCKED` noch zu prüfen. Fehlende oder `null` enthaltende Felder überschreiben einen vorhandenen Wert nicht |
 | `status.remainingTimeToFullyChargedInMinutes` | Restladezeit | ✅ | ⚪ | Integer | ≥ 0 min | `0` | |
-| `status.state` | Ladestatus | ✅ | ⚪ | String | `READY_FOR_CHARGING` / `CONNECT_CABLE` / `CONSERVING` / `CHARGING` / `CHARGING_INTERRUPTED` / `ERROR` | `CONNECT_CABLE` | Unbekannte gelieferte Strings bleiben im Modul auswertbar |
+| `status.state` | Ladestatus | ✅ | ⚪ | String | `READY_FOR_CHARGING` / `CONNECT_CABLE` / `CONSERVING` / `CHARGING` / `CHARGING_INTERRUPTED` / `CHARGING_ERROR` / `ERROR` / `UNKNOWN` | `CONNECT_CABLE` | `ChargingState` speichert ab 1.11.0 übersetzten Text, hier „Ladekabel anschließen“; Übersetzung und Migration automatisiert geprüft, kein zusätzlicher praktischer Zustandsnachweis |
+| `status.chargingErrorReason` | Ladefehler Ursache | ⚪ | ⚪ | String | z. B. `ERROR_CHARGING_SYSTEM` / `ERROR_LOCK` / `NO_GRID_VOLTAGE` / `UNKNOWN` | `NO_GRID_VOLTAGE` | `ChargingErrorReason` bei `CHARGING_ERROR`; nur automatisiert geprüft |
 
 Fehlt `status.state`, ist dies keine Bestätigung für „Kabel abgezogen“ oder ein Ladeende. Der Bedienwert `Charging` bleibt unverändert; ebenso bleibt bei fehlendem oder `null` enthaltendem Feld ein vorhandener `ChargingState` erhalten. Es erfolgt keine automatische Umsetzung in `UNKNOWN`. Noch nie gelieferte Felder erzeugen keine Platzhaltervariable. Anschluss- und Verriegelungszustand des Steckers sind nicht mit einem laufenden Ladevorgang gleichzusetzen.
 
@@ -122,17 +123,22 @@ Weitere skalare Felder, beispielsweise zusätzliche Angaben eines sekundären An
 
 Eine angebotene Operation ist nicht gleichbedeutend mit einem erfolgreich geprüften Fahrzeugbefehl. Das Modul liest auch die alternative Liste `remoteOperations`.
 
+API-Vertrag 1.3.0 ergänzt `requiresSpin` und die Ladestromoperation. Die Einträge in `vehicleDependentParameters` sind laut [offizieller OpenAPI-Definition](https://public.api.connect.skoda-auto.cz/docs/myskoda-public-api.yaml) Objekte mit `name`; das Modul toleriert zusätzlich String-Einträge. Die folgenden neuen Felder und die Ladestromsteuerung sind automatisiert geprüft, ohne zusätzliche reale Fahrzeugnachweise.
+
 | API | Deutsch | Enyaq 80<br>2022 | Enyaq 80<br>2023 | Datentyp | Mögliche Werte | Beispielwert | Bemerkung |
 |---|---|:---:|:---:|---|---|---|---|
 | `startCharging` | Laden starten | 🟡 | ⚪ | String | vorhanden / nicht vorhanden | `startCharging` | Start-Befehl von API angeboten |
 | `stopCharging` | Laden stoppen | 🟡 | ⚪ | String | vorhanden / nicht vorhanden | `stopCharging` | Stopp-Befehl von API angeboten |
 | `setChargingLimit` | Ladelimit | 🟡 | ⚪ | String | vorhanden / nicht vorhanden | `setChargingLimit` | Befehl von API angeboten |
 | `setChargeMode` | Lademodus | 🟡 | ⚪ | String | vorhanden / nicht vorhanden | `setChargeMode` | Befehl von API angeboten |
+| `setChargingCurrent` | AC-Ladestrom einstellen | ⚪ | ⚪ | String | vorhanden / nicht vorhanden | `setChargingCurrent` | `PUT /api/v1/vehicles/{vin}/charging/current`; benötigt genau eine Freigabe für `chargingCurrent` oder `maxChargingCurrentAmpere` |
 | `updateChargingProfile` | Ladeprofil | 🟡 | ⚪ | String | vorhanden / nicht vorhanden | `updateChargingProfile` | Befehl von API angeboten |
 | `startAirConditioning` | Klimatisierung starten | 🟡 | ⚪ | String | vorhanden / nicht vorhanden | `startAirConditioning` | Start-Befehl von API angeboten |
 | `stopAirConditioning` | Klimatisierung stoppen | 🟡 | ⚪ | String | vorhanden / nicht vorhanden | `stopAirConditioning` | Stopp-Befehl von API angeboten |
 | `startAuxiliaryHeating` | Standheizung starten | ⚪ | ⚪ | String | vorhanden / nicht vorhanden | `startAuxiliaryHeating` | Verarbeitung im Verbrenner-Test; kein praktischer Enyaq-Nachweis |
 | `stopAuxiliaryHeating` | Standheizung stoppen | ⚪ | ⚪ | String | vorhanden / nicht vorhanden | `stopAuxiliaryHeating` | Verarbeitung im Verbrenner-Test; kein praktischer Enyaq-Nachweis |
+| `requiresSpin` | S-PIN erforderlich | ⚪ | ⚪ | Boolean | `true` / `false` | `false` | Wird je Operation für Request und Bedienfreigabe ausgewertet; fehlt das Feld, gilt beim Standheizungsstart weiterhin die S-PIN-Pflicht |
+| `vehicleDependentParameters` | Unterstützte Fahrzeugparameter | ⚪ | ⚪ | Array[Object] | Objekte mit `name` | `[{"name":"chargingCurrent"}]` | Leere oder mehrdeutige Ladestromfreigaben blockieren den Schreibbefehl lokal |
 
 ## vehicle.parkingPosition
 
@@ -178,13 +184,17 @@ Weitere unbekannte skalare API-Felder werden automatisch mit aus dem API-Pfad ab
 
 ## Automatisierte Prüfungen
 
-Die GitHub-Actions-Pipeline führt PHP-Syntaxprüfung, JSON-Prüfung, Struktur-/Schnittstellenprüfung und isolierte Laufzeitprüfungen aus. Die Strukturprüfung vergleicht die bekannten Idents, Datentypen und Positionen sowie die öffentlichen Funktionsnamen mit `public_api_contract.json` und prüft die deutschen Übersetzungen. Der Vertrag enthält 84 bekannte Variablendefinitionen einschließlich optionaler FIN- und Diagnosewerte sowie 14 öffentliche Funktionen. Das ist keine feste Variablenanzahl pro Fahrzeug.
+Die GitHub-Actions-Pipeline führt PHP-Syntaxprüfung, JSON-Prüfung, Struktur-/Schnittstellenprüfung und isolierte Laufzeitprüfungen aus. Die Strukturprüfung vergleicht die bekannten Idents, Datentypen und Positionen sowie die öffentlichen Funktionsnamen mit `public_api_contract.json` und prüft die deutschen Übersetzungen. Der Vertrag enthält 85 bekannte Variablendefinitionen einschließlich optionaler FIN- und Diagnosewerte sowie 16 öffentliche Funktionen. Das ist keine feste Variablenanzahl pro Fahrzeug.
 
 **Die Markdown-Tabellen werden nicht automatisch mit dem Code verglichen.** Der Strukturtest kontrolliert das Vorhandensein der benötigten Dokumentationsdateien, liest aber weder README-Tabellen als Variablenvertrag ein noch bevorzugt er eine Datei anhand ihres Namenszusatzes. Inhaltliche Dokumentationsänderungen müssen daher zusätzlich geprüft werden.
 
 `runtime_invariants.php` lädt die echte Modulklasse gegen eine isolierte Symcon-Nachbildung. Geprüft werden unter anderem Erstanlage, wiederholtes `ApplyChanges`, Erhalt benutzerdefinierter Metadaten in den geprüften Fällen, Deaktivieren optionaler Variablengruppen, Typ-/Objektkonflikte, Rohantwort-Cache, Einheiten, ausstehende Befehle, Rücksetzen bei Fehlern, Temperaturvormerkung, OpenAPI-Cache, Ladegeschwindigkeit, zusätzliche bekannte Lade-/Klimafelder und Wiederverwendung des Fahrzeugbilds. Der Test arbeitet ohne Zugangsdaten; cURL-Aufrufe werden in der Pipeline deaktiviert.
 
 `api_information_values.php` verwendet zusätzlich Verbrenner- und Standheizungs-Prüfdaten. Geprüft werden die feldabhängige Anlage ohne Elektro-Platzhalter, Tank-/Reichweitenwerte, Umrechnung der Standheizungsdauer, der minimale Standheizungs-Startbody, die Standardaktion bei hinterlegter S-PIN und angebotenen Operationen sowie die Erfassung unbekannter skalarer API-Felder. Die Datei bindet die Laufzeitprüfungen mit ein.
+
+`api_1_2_contract.php` prüft Ladefehlerzustand und Fehlerursache sowie die Parameterfreigaben des Standheizungsstarts. `api_1_3_contract.php` ergänzt `requiresSpin`, Objekt- und String-Einträge der Parameterliste, die beiden Ladestrom-Requestformen, erlaubte Werte, lokale Ablehnung fehlender oder mehrdeutiger Freigaben, Bedienaktionen und Erhalt eigener Präsentationen. Der Wechsel zwischen Ladestromauswahl und normaler Wertanzeige bei geänderter Freigabe, Remote-Einstellung oder S-PIN ist ebenfalls abgedeckt. Eine nachgebildete HTTP-Grenze prüft Methode, Pfad, Body, Annahme mit 202, Rücksetzen bei Fehlern einschließlich 403/429 und blockierte Anfragen. Es werden keine echten Fahrzeugbefehle gesendet.
+
+`charging_state_text.php` prüft die deutschen Ladestatus-Texte mit der echten Übersetzungsdatei, neue Textdarstellungen, fehlende und unbekannte Zustände sowie die Migration alter 7-/8-Options-Darstellungen. Eigene Metadaten, wiederholte Migration und `ApplyChanges` ohne neue API-Abfrage sind eingeschlossen. `vehicle_refresh_regression.php` deckt die Aktualisierung vorhandener Datenpunkte ab; `disabled_vehicle_services.php` prüft Dienstwarnungen und Mitteilungen.
 
 Lokal im Repository ausführen, nicht innerhalb einer produktiven Symcon-Instanz:
 
@@ -198,6 +208,11 @@ python3 -m json.tool tests/public_api_contract.json > /dev/null
 python3 tests/validate_structure.py
 php -d disable_functions=curl_init,curl_exec tests/runtime_invariants.php
 php -d disable_functions=curl_init,curl_exec tests/api_information_values.php
+php -d disable_functions=curl_init,curl_exec tests/vehicle_refresh_regression.php
+php -d disable_functions=curl_init,curl_exec tests/disabled_vehicle_services.php
+php -d disable_functions=curl_init,curl_exec tests/api_1_2_contract.php
+php -d disable_functions=curl_init,curl_exec tests/api_1_3_contract.php
+php -d disable_functions=curl_init,curl_exec tests/charging_state_text.php
 ```
 
 ## Praktische Abnahme

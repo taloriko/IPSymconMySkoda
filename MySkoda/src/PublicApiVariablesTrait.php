@@ -39,12 +39,8 @@ trait MySkodaPublicApiVariablesTrait
                 ['INACTIVE', 'Deactivated', 'shield', 0xF59E0B],
                 ['UNKNOWN', 'Unknown', 'circle-question', -1]
             ]))],
-            'MaxChargeCurrentAC' => ['path' => 'charging.settings.maxChargeCurrentAc', 'definition' => $this->variable('MaxChargeCurrentAC', 'Maximum AC charging current', VARIABLETYPE_STRING, 250, $this->publicApiEnumPresentation('bolt', [
-                ['MAXIMUM', 'Maximum', 'bolt', -1],
-                ['REDUCED', 'Reduced', 'gauge', -1],
-                ['UNKNOWN', 'Unknown', 'circle-question', -1]
-            ]))],
-            'APIChargingSettingsMaxChargeCurrentAcAmpere' => ['path' => 'charging.settings.maxChargeCurrentAcAmpere', 'upgradeDynamic' => true, 'definition' => $this->variable('APIChargingSettingsMaxChargeCurrentAcAmpere', 'Maximum AC charging current in ampere', VARIABLETYPE_INTEGER, 255, $this->valuePresentation('bolt', ' A', 0))],
+            'MaxChargeCurrentAC' => ['path' => 'charging.settings.maxChargeCurrentAc', 'definition' => $this->variable('MaxChargeCurrentAC', 'Maximum AC charging current', VARIABLETYPE_STRING, 250, $this->chargingCurrentVariablePresentation(false))],
+            'APIChargingSettingsMaxChargeCurrentAcAmpere' => ['path' => 'charging.settings.maxChargeCurrentAcAmpere', 'upgradeDynamic' => true, 'definition' => $this->variable('APIChargingSettingsMaxChargeCurrentAcAmpere', 'Maximum AC charging current in ampere', VARIABLETYPE_INTEGER, 255, $this->chargingCurrentVariablePresentation(true))],
             'APIChargingSettingsAvailableChargeModes' => ['path' => 'charging.settings.availableChargeModes', 'upgradeDynamic' => true, 'definition' => $this->variable('APIChargingSettingsAvailableChargeModes', 'Available charging modes', VARIABLETYPE_STRING, 258, $this->valuePresentation('bolt'))],
             'ChargingErrorReason' => ['path' => 'charging.status.chargingErrorReason', 'definition' => $this->variable('ChargingErrorReason', 'Charging error reason', VARIABLETYPE_STRING, 335, $this->publicApiEnumPresentation('triangle-exclamation', [
                 ['ERROR_CHARGING_SYSTEM', 'Charging system fault', 'triangle-exclamation', 0xEF4444],
@@ -115,6 +111,94 @@ trait MySkodaPublicApiVariablesTrait
         }
 
         $this->ensureDynamicApiVariables($vehicle);
+        $this->applyActions();
+    }
+
+    private function chargingCurrentVariablePresentation(bool $ampere): array
+    {
+        return $this->chargingCurrentControlEnabled($ampere)
+            ? $this->chargingCurrentPresentation($ampere)
+            : $this->chargingCurrentReadPresentation($ampere);
+    }
+
+    private function chargingCurrentReadPresentation(bool $ampere): array
+    {
+        return $ampere ? $this->valuePresentation('bolt', ' A', 0) : $this->publicApiEnumPresentation('bolt', [
+            ['MAXIMUM', 'Maximum', 'bolt', -1],
+            ['REDUCED', 'Reduced', 'gauge', -1],
+            ['UNKNOWN', 'Unknown', 'circle-question', -1]
+        ]);
+    }
+
+    private function chargingCurrentPresentation(bool $ampere): array
+    {
+        $values = $ampere ? [5, 10, 13, 32] : ['REDUCED', 'MAXIMUM'];
+        $options = [];
+        foreach ($values as $value) {
+            $caption = $ampere ? $value . ' A' : $this->Translate($value === 'REDUCED' ? 'Reduced' : 'Maximum');
+            $options[] = ['Value' => $value, 'Caption' => $caption, 'IconActive' => false, 'IconValue' => '', 'Color' => -1];
+        }
+        return [
+            'PRESENTATION' => VARIABLE_PRESENTATION_ENUMERATION,
+            'ICON' => 'bolt',
+            'LAYOUT' => 0,
+            'OPTIONS' => json_encode($options, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+        ];
+    }
+
+    private function upgradeChargingCurrentPresentations(): void
+    {
+        $stored = $this->ReadAttributeString('ChargingCurrentPresentations');
+        $managed = json_decode($stored, true);
+        $managed = is_array($managed) ? $managed : [];
+        foreach (['MaxChargeCurrentAC' => false, 'APIChargingSettingsMaxChargeCurrentAcAmpere' => true] as $ident => $ampere) {
+            $id = @$this->GetIDForIdent($ident);
+            if ($id === false || !IPS_VariableExists($id)) {
+                unset($managed[$ident]);
+                continue;
+            }
+
+            $variable = IPS_GetVariable($id);
+            if ((int) ($variable['VariableType'] ?? -1) !== ($ampere ? VARIABLETYPE_INTEGER : VARIABLETYPE_STRING)
+                || (string) ($variable['VariableCustomProfile'] ?? '') !== '') {
+                unset($managed[$ident]);
+                continue;
+            }
+
+            $system = (array) ($variable['VariablePresentation'] ?? []);
+            $custom = (array) ($variable['VariableCustomPresentation'] ?? []);
+            $read = $this->chargingCurrentReadPresentation($ampere);
+            $selection = $this->chargingCurrentPresentation($ampere);
+            // Older versions upgraded dynamically discovered ampere fields to
+            // this exact custom default on top of a generic value presentation.
+            $previousModuleUpgrade = $ampere && ($custom == $read || $custom == $selection)
+                && ($system['PRESENTATION'] ?? null) === VARIABLE_PRESENTATION_VALUE_PRESENTATION
+                && trim((string) ($system['ICON'] ?? '')) === ''
+                && trim((string) ($system['SUFFIX'] ?? '')) === '';
+            $ours = ($managed[$ident]['id'] ?? null) === $id
+                && ($managed[$ident]['presentation'] ?? null) == $custom;
+            if (($custom !== [] && !$ours && !$previousModuleUpgrade)
+                || ($custom === [] && $system != $read && $system != $selection)) {
+                // Stop following metadata as soon as the user overrides it.
+                unset($managed[$ident]);
+                continue;
+            }
+
+            $wanted = $this->chargingCurrentVariablePresentation($ampere);
+            if (($custom !== [] ? $custom : $system) != $wanted) {
+                IPS_SetVariableCustomPresentation($id, $wanted);
+                $custom = $wanted;
+            }
+            if ($custom !== []) {
+                $managed[$ident] = ['id' => $id, 'presentation' => $custom];
+            } else {
+                unset($managed[$ident]);
+            }
+        }
+        $updated = json_encode((object) $managed, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($updated !== $stored) {
+            $this->WriteAttributeString('ChargingCurrentPresentations', $updated);
+        }
     }
 
     private function updatePublicApiValuesFromRawData(): void

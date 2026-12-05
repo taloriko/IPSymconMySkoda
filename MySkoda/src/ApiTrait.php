@@ -9,8 +9,18 @@ trait MySkodaApiTrait
         $vin = rawurlencode(strtoupper(trim($this->ReadPropertyString('VIN'))));
         $path = '/api/v1/vehicles/' . $vin . '/' . ltrim($relativePath, '/');
 
-        // Public API start/stop operations do not define a JSON request body.
-        return $this->sendCommand('POST', $path, null);
+        $operationName = match (trim($relativePath, '/')) {
+            'charging/start' => 'startCharging',
+            'charging/stop' => 'stopCharging',
+            'air-conditioning/stop' => 'stopAirConditioning',
+            'auxiliary-heating/stop' => 'stopAuxiliaryHeating',
+            'active-ventilation/start' => 'startActiveVentilation',
+            'active-ventilation/stop' => 'stopActiveVentilation',
+            default => null
+        };
+
+        // No body is needed unless this operation explicitly requires a PIN.
+        return $this->sendCommand('POST', $path, null, $operationName);
     }
 
     private function startClimateInternal(float $temperature): bool
@@ -36,7 +46,8 @@ trait MySkodaApiTrait
         return $this->sendCommand(
             'POST',
             '/api/v1/vehicles/' . $vin . '/air-conditioning/start',
-            $body
+            $body,
+            'startAirConditioning'
         );
     }
 
@@ -72,10 +83,33 @@ trait MySkodaApiTrait
         $path = $this->replacePathParameters((string) $operation['path']);
         $body = $this->buildScalarPayload($operation, $purpose, $value);
 
-        return $this->sendCommand((string) $operation['method'], $path, $body);
+        return $this->sendCommand(
+            (string) $operation['method'],
+            $path,
+            $body,
+            $purpose === 'limit' ? 'setChargingLimit' : 'setChargeMode'
+        );
     }
 
-    private function sendCommand(string $method, string $path, ?array $body): bool
+    private function commandBodyWithSpin(string $operationName, ?array $body): ?array
+    {
+        if (!$this->vehicleOperationRequiresSpin($operationName)) {
+            if ($body !== null) {
+                unset($body['spin']);
+            }
+            return $body;
+        }
+
+        $spin = trim($this->ReadPropertyString('SPIN'));
+        if ($spin === '') {
+            throw new RuntimeException($this->Translate('S-PIN is missing'));
+        }
+        $body ??= [];
+        $body['spin'] = $spin;
+        return $body;
+    }
+
+    private function sendCommand(string $method, string $path, ?array $body, ?string $operationName = null): bool
     {
         if (!$this->ReadPropertyBoolean('EnableRemote')) {
             $this->WriteAttributeString(
@@ -92,6 +126,15 @@ trait MySkodaApiTrait
             );
             $this->SetStatus(203);
             return false;
+        }
+
+        if ($operationName !== null) {
+            try {
+                $body = $this->commandBodyWithSpin($operationName, $body);
+            } catch (RuntimeException $error) {
+                $this->WriteAttributeString('LastError', $error->getMessage());
+                return false;
+            }
         }
 
         $response = $this->request($method, $path, $body);

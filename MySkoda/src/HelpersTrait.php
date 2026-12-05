@@ -48,26 +48,87 @@ trait MySkodaHelpersTrait
 
     private function vehicleOperationAvailable(string $wanted): bool
     {
+        return $this->vehicleOperation($wanted) !== null;
+    }
+
+    private function vehicleOperations(): array
+    {
         $raw = json_decode($this->ReadAttributeString('RawData'), true);
         if (!is_array($raw)) {
-            return false;
+            return [];
         }
 
         $vehicle = isset($raw['vehicle']) && is_array($raw['vehicle']) ? $raw['vehicle'] : [];
+        $receivedVin = strtoupper(trim((string) ($vehicle['vin'] ?? '')));
+        $configuredVin = strtoupper(trim($this->ReadPropertyString('VIN')));
+        if ($receivedVin !== '' && $configuredVin !== '' && $receivedVin !== $configuredVin) {
+            return [];
+        }
         $operations = $this->path(
             $vehicle,
             'operations',
             $this->path($vehicle, 'remoteOperations', [])
         );
         if (!is_array($operations)) {
-            return false;
+            return [];
         }
 
-        foreach ($operations as $operation) {
+        return $operations;
+    }
+
+    private function vehicleOperation(string $wanted): ?array
+    {
+        foreach ($this->vehicleOperations() as $operation) {
             $name = is_array($operation)
-                ? (string) ($operation['name'] ?? $operation['operationId'] ?? '')
-                : (string) $operation;
-            if ($name !== '' && strcasecmp($name, $wanted) === 0) {
+                ? ($operation['name'] ?? $operation['operationId'] ?? '')
+                : $operation;
+            if (is_string($name) && $name !== '' && strcasecmp($name, $wanted) === 0) {
+                return is_array($operation) ? $operation : ['name' => $name];
+            }
+        }
+        return null;
+    }
+
+    private function vehicleOperationParameterNames(string $operationName): array
+    {
+        $parameters = $this->vehicleOperation($operationName)['vehicleDependentParameters'] ?? [];
+        if (!is_array($parameters)) {
+            return [];
+        }
+
+        $names = [];
+        foreach ($parameters as $parameter) {
+            // The official contract uses objects. Accept strings from older
+            // cached responses as well, without inferring unadvertised fields.
+            $name = is_array($parameter) ? ($parameter['name'] ?? null) : $parameter;
+            if (is_string($name) && $name !== '' && !in_array($name, $names, true)) {
+                $names[] = $name;
+            }
+        }
+        return $names;
+    }
+
+    private function vehicleOperationRequiresSpin(string $operationName): bool
+    {
+        $requiresSpin = $this->vehicleOperation($operationName)['requiresSpin'] ?? null;
+        // Keep the established heating requirement for cached responses that
+        // predate requiresSpin. Never treat the string "false" as true.
+        return is_bool($requiresSpin)
+            ? $requiresSpin
+            : strcasecmp($operationName, 'startAuxiliaryHeating') === 0;
+    }
+
+    private function operationSpinAvailable(string $operationName): bool
+    {
+        return !$this->vehicleOperationRequiresSpin($operationName)
+            || trim($this->ReadPropertyString('SPIN')) !== '';
+    }
+
+    private function anyVehicleOperationRequiresSpin(): bool
+    {
+        foreach ($this->vehicleOperations() as $operation) {
+            $name = is_array($operation) ? ($operation['name'] ?? $operation['operationId'] ?? '') : $operation;
+            if (is_string($name) && $name !== '' && $this->vehicleOperationRequiresSpin($name)) {
                 return true;
             }
         }

@@ -69,7 +69,7 @@
         {
           "type": "PasswordTextBox",
           "name": "SPIN",
-          "caption": "S-PIN (optional, auxiliary heating only)"
+          "caption": "S-PIN (for operations that require it)"
         }
       ]
     },

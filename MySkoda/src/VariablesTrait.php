@@ -18,6 +18,8 @@ trait MySkodaVariablesTrait
 
     private function registerVariables(): void
     {
+        $this->upgradeChargingStateText();
+
         foreach ($this->coreVariableDefinitions() as $definition) {
             if (in_array((string) $definition['ident'], ['ApiKeyWarning', 'LastUpdate'], true)) {
                 $this->registerVariableOnce($definition);
@@ -166,7 +168,7 @@ trait MySkodaVariablesTrait
             $this->variable('LightsOn', 'Lights', VARIABLETYPE_STRING, 740, $this->onOffStatePresentation('lightbulb')),
             $this->variable('ParkingState', 'Parking state', VARIABLETYPE_STRING, 600, $this->parkingStatePresentation()),
             $this->variable('ParkingAddress', 'Parking address', VARIABLETYPE_STRING, 610, $this->valuePresentation('location-dot')),
-            $this->variable('ChargingState', 'Charging state', VARIABLETYPE_STRING, 330, $this->chargingStatePresentation(), 'UNKNOWN'),
+            $this->variable('ChargingState', 'Charging state', VARIABLETYPE_STRING, 330, $this->valuePresentation('plug'), $this->Translate('Unknown')),
             $this->variable('ChargeType', 'Charge type', VARIABLETYPE_STRING, 340, $this->chargeTypePresentation()),
             $this->variable('FullyChargedAt', 'Fully charged at', VARIABLETYPE_INTEGER, 310, [
                 'PRESENTATION' => VARIABLE_PRESENTATION_DATE_TIME,
@@ -262,21 +264,45 @@ trait MySkodaVariablesTrait
     private function applyActions(): void
     {
         $enabled = $this->ReadPropertyBoolean('EnableRemote');
-        foreach (['Charging', 'TargetSOC', 'ChargeMode', 'Climate', 'TargetTemperature'] as $ident) {
+        $actionOperations = [
+            'Charging' => ['startCharging', 'stopCharging'],
+            'TargetSOC' => ['setChargingLimit'],
+            'ChargeMode' => ['setChargeMode'],
+            'Climate' => ['startAirConditioning', 'stopAirConditioning'],
+            'TargetTemperature' => ['startAirConditioning']
+        ];
+        foreach ($actionOperations as $ident => $operations) {
             $id = @$this->GetIDForIdent($ident);
             if ($id !== false && IPS_VariableExists($id)) {
-                $this->MaintainAction($ident, $enabled);
+                $allowed = $enabled;
+                foreach ($operations as $operation) {
+                    $allowed = $allowed && $this->operationSpinAvailable($operation);
+                }
+                $this->MaintainAction($ident, $allowed);
             }
         }
 
         $auxiliaryHeatingId = @$this->GetIDForIdent('AuxiliaryHeating');
         if ($auxiliaryHeatingId !== false && IPS_VariableExists($auxiliaryHeatingId)) {
             $auxiliaryHeatingEnabled = $enabled
-                && trim($this->ReadPropertyString('SPIN')) !== ''
                 && $this->vehicleOperationAvailable('startAuxiliaryHeating')
-                && $this->vehicleOperationAvailable('stopAuxiliaryHeating');
+                && $this->vehicleOperationAvailable('stopAuxiliaryHeating')
+                && $this->operationSpinAvailable('startAuxiliaryHeating')
+                && $this->operationSpinAvailable('stopAuxiliaryHeating');
             $this->MaintainAction('AuxiliaryHeating', $auxiliaryHeatingEnabled);
         }
+
+        foreach ([
+            'MaxChargeCurrentAC' => [false, VARIABLETYPE_STRING],
+            'APIChargingSettingsMaxChargeCurrentAcAmpere' => [true, VARIABLETYPE_INTEGER]
+        ] as $ident => [$ampere, $type]) {
+            $id = @$this->GetIDForIdent($ident);
+            if ($id !== false && IPS_VariableExists($id)) {
+                $this->MaintainAction($ident, $this->chargingCurrentControlEnabled($ampere)
+                    && (int) IPS_GetVariable($id)['VariableType'] === $type);
+            }
+        }
+        $this->upgradeChargingCurrentPresentations();
     }
 
     private function updateCoreValues(array $vehicle): void
@@ -358,7 +384,8 @@ trait MySkodaVariablesTrait
     {
         $this->setPathValue('VehicleName', $vehicle, 'name', static fn (mixed $v): string => (string) $v);
         $this->setPathValue('LicensePlate', $vehicle, 'licensePlate', static fn (mixed $v): string => (string) $v);
-        $this->setPathValue('ChargingState', $vehicle, 'charging.status.state', static fn (mixed $v): string => strtoupper((string) $v));
+        $this->upgradeChargingStateText();
+        $this->setPathValue('ChargingState', $vehicle, 'charging.status.state', fn (mixed $v): string => $this->chargingStateDisplayText((string) $v));
         $this->setPathValue('ChargeType', $vehicle, 'charging.status.chargeType', static fn (mixed $v): string => strtoupper((string) $v));
         $this->setPathValue('FullyChargedAt', $vehicle, 'charging.status.fullyChargedAt', fn (mixed $v): int => $this->toTimestamp($v));
         $this->setPathValue('TrunkOpen', $vehicle, 'status.detail.trunk', static fn (mixed $v): string => strtoupper((string) $v));
@@ -580,7 +607,82 @@ trait MySkodaVariablesTrait
         ];
     }
 
-    private function chargingStatePresentation(): array
+    private function chargingStateDisplayText(string $apiValue): string
+    {
+        $code = strtoupper(trim($apiValue));
+        $captions = [
+            'READY_FOR_CHARGING' => 'Ready for charging',
+            'CHARGING' => 'Charging active',
+            'CONSERVING' => 'Charge conservation',
+            'CONNECT_CABLE' => 'Connect charging cable',
+            'CHARGING_INTERRUPTED' => 'Charging interrupted',
+            'CHARGING_ERROR' => 'Charging error',
+            'ERROR' => 'Error',
+            'UNKNOWN' => 'Unknown'
+        ];
+
+        return isset($captions[$code])
+            ? $this->Translate($captions[$code])
+            : ucwords(strtolower(str_replace('_', ' ', $code)));
+    }
+
+    /**
+     * Upgrade the stored API enum without deleting or re-registering the variable.
+     * Only the original module presentation is replaced; user metadata is retained.
+     */
+    private function upgradeChargingStateText(): void
+    {
+        $id = @$this->GetIDForIdent('ChargingState');
+        if ($id === false || !IPS_VariableExists($id)) {
+            return;
+        }
+
+        $variable = IPS_GetVariable($id);
+        if ((int) ($variable['VariableType'] ?? -1) !== VARIABLETYPE_STRING) {
+            return;
+        }
+
+        // Run on ApplyChanges as well as polling so a cached value is readable
+        // immediately after upgrading, even when no new API response is available.
+        $value = (string) GetValue($id);
+        if (preg_match('/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/D', $value) === 1) {
+            $this->safeSetVehicleValue('ChargingState', $this->chargingStateDisplayText($value));
+        }
+
+        if ((array) ($variable['VariableCustomPresentation'] ?? []) !== []
+            || trim((string) ($variable['VariableCustomProfile'] ?? '')) !== '') {
+            return;
+        }
+
+        $current = (array) ($variable['VariablePresentation'] ?? []);
+        $current['OPTIONS'] = json_decode((string) ($current['OPTIONS'] ?? ''), true);
+        if (!is_array($current['OPTIONS'])) {
+            return;
+        }
+        ksort($current);
+
+        // Versions through 1.9.8 had seven options; 1.10.0 added CHARGING_ERROR.
+        // Recognize both untranslated and localized module defaults.
+        foreach ([true, false] as $translated) {
+            $legacy = $this->legacyChargingStatePresentation($translated);
+            $legacy['OPTIONS'] = json_decode($legacy['OPTIONS'], true);
+            ksort($legacy);
+            if ($current === $legacy) {
+                IPS_SetVariableCustomPresentation($id, $this->valuePresentation('plug'));
+                return;
+            }
+            $legacy['OPTIONS'] = array_values(array_filter(
+                $legacy['OPTIONS'],
+                static fn (array $option): bool => $option['Value'] !== 'CHARGING_ERROR'
+            ));
+            if ($current === $legacy) {
+                IPS_SetVariableCustomPresentation($id, $this->valuePresentation('plug'));
+                return;
+            }
+        }
+    }
+
+    private function legacyChargingStatePresentation(bool $translated): array
     {
         $green = 0x22C55E;
         $orange = 0xF59E0B;
@@ -599,7 +701,7 @@ trait MySkodaVariablesTrait
 
         $options = [];
         foreach ($states as [$value, $caption, $icon, $color]) {
-            $options[] = ['Value' => $value, 'Caption' => $this->Translate($caption), 'IconActive' => true, 'IconValue' => $icon, 'ColorActive' => $color >= 0, 'ColorValue' => $color];
+            $options[] = ['Value' => $value, 'Caption' => $translated ? $this->Translate($caption) : $caption, 'IconActive' => true, 'IconValue' => $icon, 'ColorActive' => $color >= 0, 'ColorValue' => $color];
         }
 
         return [

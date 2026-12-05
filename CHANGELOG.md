@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.11.0 – MyŠkoda Public API 1.3.0
+
+- `requiresSpin` wird je Fahrzeugoperation ausgewertet: Die S-PIN wird nur bei Bedarf verlangt und übertragen. Bei älteren Antworten ohne dieses Feld bleibt der Standheizungsstart S-PIN-pflichtig.
+- AC-Ladestrom über `setChargingCurrent` einstellen: fahrzeugabhängig `REDUCED`/`MAXIMUM` oder 5, 10, 13 beziehungsweise 32 A. Die vorhandenen Ladestromvariablen werden bei passender Freigabe bedienbar; zusätzlich stehen `MSKODA_SetChargingCurrent` und `MSKODA_SetMaxChargingCurrent` bereit.
+- Unterstützte Parameter werden aus der offiziellen Objektliste `vehicleDependentParameters` gelesen. Leere, fehlende oder mehrdeutige Ladestromfreigaben werden vor dem Senden abgelehnt; String-Einträge werden weiterhin toleriert.
+- Ladestatus `ChargingState` an Position 330 als übersetzter Klartext, beispielsweise „Laden aktiv“ oder „Ladefehler“. Bestehende Werte und alte Modul-Standarddarstellungen werden beim Übernehmen der Konfiguration umgestellt; eigene Präsentationen, Namen und Positionen bleiben erhalten.
+- `ChargingState` bleibt ein String mit unverändertem Ident, enthält jedoch jetzt den übersetzten Text. Skripte mit Vergleichen auf die bisherigen API-Codes müssen angepasst werden; die Rohantwort bleibt unverändert.
+- Automatisierte Prüfungen für S-PIN-Anforderungen, Ladestromfreigaben und HTTP-Ergebnisse sowie deutsche Statusanzeigen und Bestandsmigration ergänzt. Bestehende praktische Fahrzeugnachweise werden dadurch nicht erweitert.
+
 ## 1.10.0 – MyŠkoda Public API 1.2.0
 
 - Neuer Ladestatus `CHARGING_ERROR` wird als Ladefehler angezeigt und als nicht aktiver Ladevorgang behandelt.

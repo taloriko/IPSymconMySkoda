@@ -312,7 +312,14 @@
       "Charging error": "Ladefehler",
       "Charging system fault": "Ladesystemfehler",
       "Charging connector lock fault": "Verriegelungsfehler Ladestecker",
-      "No grid voltage": "Keine Netzspannung"
+      "No grid voltage": "Keine Netzspannung",
+      "S-PIN (for operations that require it)": "S-PIN (für Befehle, die sie benötigen)",
+      "Charging current": "Ladestrom",
+      "Invalid charging current value.": "Ungültiger Ladestromwert.",
+      "Changing the charging current is not supported by this vehicle.": "Das Fahrzeug unterstützt das Einstellen des Ladestroms nicht.",
+      "Charging current settings are currently unavailable. Update the vehicle data and try again.": "Die Ladestromeinstellungen sind derzeit nicht verfügbar. Fahrzeugdaten aktualisieren und erneut versuchen.",
+      "This vehicle accepts only REDUCED or MAXIMUM for the charging current.": "Dieses Fahrzeug akzeptiert für den Ladestrom nur Reduziert (REDUCED) oder Maximum (MAXIMUM).",
+      "This vehicle accepts only 5, 10, 13 or 32 ampere for the charging current.": "Dieses Fahrzeug akzeptiert für den Ladestrom nur 5, 10, 13 oder 32 Ampere."
     }
   }
 }
