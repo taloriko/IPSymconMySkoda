@@ -365,12 +365,6 @@ trait MySkodaVariablesTrait
         $this->setPathValue('TargetTemperature', $vehicle, 'airConditioning.targetTemperature.value', static fn (mixed $v): float => (float) $v);
     }
 
-    private function chargingStatusValue(array $vehicle, string $field): string
-    {
-        $value = $this->path($vehicle, 'charging.status.' . $field, null);
-        return is_string($value) && trim($value) !== '' ? strtoupper(trim($value)) : 'UNKNOWN';
-    }
-
     private function setPathValue(string $ident, array $source, string $path, Closure $convert): void
     {
         $value = $this->path($source, $path, null);
@@ -491,6 +485,10 @@ trait MySkodaVariablesTrait
         ];
     }
 
+    /**
+     * Value presentation for API enum strings. Each state is
+     * [API value, caption, icon, color]; a color of -1 means "no color".
+     */
     private function stateValuePresentation(string $icon, array $states): array
     {
         $options = [];
@@ -500,7 +498,7 @@ trait MySkodaVariablesTrait
                 'Caption' => $this->Translate($caption),
                 'IconActive' => $optionIcon !== '',
                 'IconValue' => $optionIcon,
-                'ColorActive' => true,
+                'ColorActive' => $color >= 0,
                 'ColorValue' => $color
             ];
         }
@@ -569,28 +567,13 @@ trait MySkodaVariablesTrait
 
     private function parkingStatePresentation(): array
     {
-        $green = 0x22C55E;
-        $orange = 0xF59E0B;
-        $gray = 0x6B7280;
-        $states = [
-            ['PARKED', 'Parked', 'square-parking', $green],
-            ['IN_MOTION', 'Moving', 'car-side', $orange],
-            ['MOVING', 'Moving', 'car-side', $orange],
-            ['DRIVING', 'Driving', 'car-side', $orange],
-            ['UNKNOWN', 'Unknown', 'circle-question', $gray]
-        ];
-
-        $options = [];
-        foreach ($states as [$value, $caption, $icon, $color]) {
-            $options[] = ['Value' => $value, 'Caption' => $this->Translate($caption), 'IconActive' => true, 'IconValue' => $icon, 'ColorActive' => $color >= 0, 'ColorValue' => $color];
-        }
-
-        return [
-            'PRESENTATION' => VARIABLE_PRESENTATION_VALUE_PRESENTATION,
-            'ICON' => 'square-parking',
-            'COLOR' => -1,
-            'OPTIONS' => json_encode($options, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
-        ];
+        return $this->stateValuePresentation('square-parking', [
+            ['PARKED', 'Parked', 'square-parking', 0x22C55E],
+            ['IN_MOTION', 'Moving', 'car-side', 0xF59E0B],
+            ['MOVING', 'Moving', 'car-side', 0xF59E0B],
+            ['DRIVING', 'Driving', 'car-side', 0xF59E0B],
+            ['UNKNOWN', 'Unknown', 'circle-question', 0x6B7280]
+        ]);
     }
 
     private function chargeTypePresentation(): array

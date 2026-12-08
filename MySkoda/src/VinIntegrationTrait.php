@@ -15,7 +15,7 @@ trait MySkodaVinIntegrationTrait
 
     public function ApplyChanges(): void
     {
-        $vin = strtoupper(trim($this->ReadPropertyString('VIN')));
+        $vin = $this->configuredVin();
         $vinChanged = $this->updateVINDecodeCache($vin);
 
         $this->climateApplyChanges();

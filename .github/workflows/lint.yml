@@ -9,29 +9,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: PHP syntax
-        run: |
-          find MySkoda tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
-      - name: Validate JSON
-        run: |
-          python3 -m json.tool library.json > /dev/null
-          python3 -m json.tool MySkoda/module.json > /dev/null
-          python3 -m json.tool MySkoda/form.json > /dev/null
-          python3 -m json.tool MySkoda/locale.json > /dev/null
-          python3 -m json.tool tests/public_api_contract.json > /dev/null
-      - name: Validate module structure and public API contract
-        run: python3 tests/validate_structure.py
-      - name: Test runtime invariants without network
-        run: php -d disable_functions=curl_init,curl_exec tests/runtime_invariants.php
-      - name: Test API information values without network
-        run: php -d disable_functions=curl_init,curl_exec tests/api_information_values.php
-      - name: Test vehicle refresh regression
-        run: php -d disable_functions=curl_init,curl_exec tests/vehicle_refresh_regression.php
-      - name: Test disabled service warnings and notifications
-        run: php -d disable_functions=curl_init,curl_exec tests/disabled_vehicle_services.php
-      - name: Test official MySkoda API 1.2.0 changes
-        run: php -d disable_functions=curl_init,curl_exec tests/api_1_2_contract.php
-      - name: Test official MySkoda API 1.3.0 changes
-        run: php -d disable_functions=curl_init,curl_exec tests/api_1_3_contract.php
-      - name: Test translated charging status and presentation upgrade
-        run: php -d disable_functions=curl_init,curl_exec tests/charging_state_text.php
+      - name: Syntax, structure and runtime checks without network
+        run: sh tests/run_all.sh

@@ -13,10 +13,7 @@ trait MySkodaClimateSelectionTrait
     public function ApplyChanges(): void
     {
         $previousFingerprint = $this->ReadAttributeString('CommandConfigFingerprint');
-        $currentFingerprint = hash(
-            'sha256',
-            strtoupper(trim($this->ReadPropertyString('VIN'))) . '|' . trim($this->ReadPropertyString('APIToken'))
-        );
+        $currentFingerprint = $this->configurationFingerprint();
 
         $this->commandApplyChanges();
 

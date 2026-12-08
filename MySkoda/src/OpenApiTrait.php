@@ -216,7 +216,7 @@ trait MySkodaOpenApiTrait
 
     private function replacePathParameters(string $path, ?int $profileId = null): string
     {
-        $path = str_replace('{vin}', rawurlencode(strtoupper(trim($this->ReadPropertyString('VIN')))), $path);
+        $path = str_replace('{vin}', rawurlencode($this->configuredVin()), $path);
         if (preg_match_all('/\{([^}]+)\}/', $path, $matches)) {
             foreach ($matches[1] as $parameter) {
                 $low = strtolower((string) $parameter);

@@ -82,6 +82,12 @@ def main() -> None:
                 require(caption in translations, f"Missing German caption: {caption}")
     for text in re.findall(r"\$this->Translate\('([^']+)'\)", sources):
         require(text in translations, f"Missing runtime translation: {text}")
+    # Every German entry must still be referenced by the form or the sources;
+    # unused translations hide drift between UI texts and the dictionary.
+    for text in translations:
+        require(text in form_text or f"'{text}'" in sources, f"Unused translation: {text}")
+    for stale in ["tests/README_new.md"]:
+        require(not (ROOT / stale).exists(), f"Stale file must be removed: {stale}")
     for name in ["GetLastVehicleResponseRaw", "TestNotification", "RefreshVehicleImage", "GetVINData", "SetChargingLimit", "SetChargeMode"]:
         require(name in api, f"Public function missing: {name}")
     for name in ["TestConnection", "GetRawData", "DiagnoseVehicleImages", "DiagnosePublicApiData", "RefreshApiDefinition"]:

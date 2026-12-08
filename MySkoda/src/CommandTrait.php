@@ -16,10 +16,7 @@ trait MySkodaCommandTrait
 
     public function ApplyChanges(): void
     {
-        $fingerprint = hash(
-            'sha256',
-            strtoupper(trim($this->ReadPropertyString('VIN'))) . '|' . trim($this->ReadPropertyString('APIToken'))
-        );
+        $fingerprint = $this->configurationFingerprint();
         $previousFingerprint = $this->ReadAttributeString('CommandConfigFingerprint');
 
         if ($previousFingerprint !== '' && $previousFingerprint !== $fingerprint) {
@@ -255,7 +252,7 @@ trait MySkodaCommandTrait
         $desired = $body[$parameter];
         $command = fn (): bool => $this->sendCommand(
             'PUT',
-            '/api/v1/vehicles/' . rawurlencode(strtoupper(trim($this->ReadPropertyString('VIN')))) . '/charging/current',
+            $this->vehicleApiPath('charging/current'),
             $body,
             'setChargingCurrent'
         );
@@ -273,11 +270,10 @@ trait MySkodaCommandTrait
         $Mode = strtoupper(trim($Mode));
         $index = array_search($Mode, self::CHARGE_MODES, true);
         if ($Mode === '' || $index === false || !$this->isChargeModeAvailable($Mode)) {
-            $message = $this->Translate('The selected charging mode is not supported by this vehicle.');
-            $this->WriteAttributeString('LastError', $message);
-            $this->WriteAttributeString('CommandStatusText', $message);
-            $this->updateCommandStatusVariables();
-            return false;
+            return $this->rejectDirectCommand(
+                'Charging mode',
+                $this->Translate('The selected charging mode is not supported by this vehicle.')
+            );
         }
 
         return $this->executeOptimisticCommand(
@@ -336,9 +332,7 @@ trait MySkodaCommandTrait
             'Auxiliary heating',
             fn (): bool => $this->sendCommand(
                 'POST',
-                '/api/v1/vehicles/'
-                    . rawurlencode(strtoupper(trim($this->ReadPropertyString('VIN'))))
-                    . '/auxiliary-heating/start',
+                $this->vehicleApiPath('auxiliary-heating/start'),
                 $body,
                 'startAuxiliaryHeating'
             )
@@ -350,8 +344,7 @@ trait MySkodaCommandTrait
         // Optional body fields must be explicitly advertised by the matching
         // operation. A missing list does not imply support for either field.
         $body = $this->vehicleOperationRequiresSpin('startAuxiliaryHeating') ? ['spin' => $spin] : [];
-        $raw = json_decode($this->ReadAttributeString('RawData'), true);
-        $vehicle = is_array($raw['vehicle'] ?? null) ? $raw['vehicle'] : [];
+        $vehicle = $this->storedVehicle();
         $supportedParameters = array_fill_keys($this->vehicleOperationParameterNames('startAuxiliaryHeating'), true);
 
         if (isset($supportedParameters['targetTemperature'])) {
@@ -444,7 +437,7 @@ trait MySkodaCommandTrait
             $this->WriteAttributeString('LastCommandResult', 'accepted');
             $this->WriteAttributeString(
                 'CommandStatusText',
-                sprintf($this->Translate('Confirmed: %s'), $this->Translate($label))
+                sprintf($this->Translate('Accepted: %s'), $this->Translate($label))
             );
             $this->updateCommandStatusVariables();
             return true;
@@ -495,7 +488,7 @@ trait MySkodaCommandTrait
             $this->WriteAttributeString('LastCommandResult', 'accepted');
             $this->WriteAttributeString(
                 'CommandStatusText',
-                sprintf($this->Translate('Confirmed: %s'), $this->Translate($label))
+                sprintf($this->Translate('Accepted: %s'), $this->Translate($label))
             );
             $this->updateCommandStatusVariables();
             return true;

@@ -220,11 +220,7 @@ trait MySkodaImageTrait
 
     private function vehicleRenderUrl(): string
     {
-        $raw = json_decode($this->ReadAttributeString('RawData'), true);
-        if (!is_array($raw)) {
-            return '';
-        }
-        $url = $raw['vehicle']['renderUrl'] ?? '';
+        $url = $this->storedVehicle()['renderUrl'] ?? '';
         return is_string($url) ? trim($url) : '';
     }
 
@@ -265,7 +261,7 @@ trait MySkodaImageTrait
 
     private function vehicleImageFingerprint(): string
     {
-        return hash('sha256', strtoupper(trim($this->ReadPropertyString('VIN'))));
+        return hash('sha256', $this->configuredVin());
     }
 
     private function isAllowedVehicleImageUrl(string $url): bool

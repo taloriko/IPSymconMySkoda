@@ -6,8 +6,51 @@ trait MySkodaHelpersTrait
 {
     private function configurationValid(): bool
     {
-        return $this->isVinValid(strtoupper(trim($this->ReadPropertyString('VIN'))))
+        return $this->isVinValid($this->configuredVin())
             && trim($this->ReadPropertyString('APIToken')) !== '';
+    }
+
+    /**
+     * Normalized VIN from the instance configuration (upper case, trimmed).
+     */
+    private function configuredVin(): string
+    {
+        return strtoupper(trim($this->ReadPropertyString('VIN')));
+    }
+
+    /**
+     * Public API path for the configured vehicle, optionally with a sub-path
+     * such as "charging/start".
+     */
+    private function vehicleApiPath(string $suffix = ''): string
+    {
+        $path = '/api/v1/vehicles/' . rawurlencode($this->configuredVin());
+        $suffix = trim($suffix, '/');
+        return $suffix === '' ? $path : $path . '/' . $suffix;
+    }
+
+    /**
+     * Identifies the configured credentials. Used to reset state that belongs
+     * to a previous vehicle or API key; the token itself is never stored.
+     */
+    private function configurationFingerprint(): string
+    {
+        return hash('sha256', $this->configuredVin() . '|' . trim($this->ReadPropertyString('APIToken')));
+    }
+
+    /**
+     * Last successfully received API envelope ({"vehicle": ..., "errors": ...}).
+     */
+    private function storedVehicleEnvelope(): array
+    {
+        $raw = json_decode($this->ReadAttributeString('RawData'), true);
+        return is_array($raw) ? $raw : [];
+    }
+
+    private function storedVehicle(): array
+    {
+        $vehicle = $this->storedVehicleEnvelope()['vehicle'] ?? null;
+        return is_array($vehicle) ? $vehicle : [];
     }
 
     private function isVinValid(string $vin): bool
@@ -53,14 +96,9 @@ trait MySkodaHelpersTrait
 
     private function vehicleOperations(): array
     {
-        $raw = json_decode($this->ReadAttributeString('RawData'), true);
-        if (!is_array($raw)) {
-            return [];
-        }
-
-        $vehicle = isset($raw['vehicle']) && is_array($raw['vehicle']) ? $raw['vehicle'] : [];
+        $vehicle = $this->storedVehicle();
         $receivedVin = strtoupper(trim((string) ($vehicle['vin'] ?? '')));
-        $configuredVin = strtoupper(trim($this->ReadPropertyString('VIN')));
+        $configuredVin = $this->configuredVin();
         if ($receivedVin !== '' && $configuredVin !== '' && $receivedVin !== $configuredVin) {
             return [];
         }

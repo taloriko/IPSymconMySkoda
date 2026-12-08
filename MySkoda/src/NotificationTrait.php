@@ -140,12 +140,12 @@ trait MySkodaNotificationTrait
      */
     private function disabledVehicleServiceWarningCaption(): string
     {
-        $raw = json_decode($this->ReadAttributeString('RawData'), true);
-        if (!is_array($raw)) {
+        $raw = $this->storedVehicleEnvelope();
+        if (!is_array($raw['vehicle'] ?? null)) {
             return '';
         }
 
-        $configuredVin = strtoupper(trim($this->ReadPropertyString('VIN')));
+        $configuredVin = $this->configuredVin();
         $receivedVin = strtoupper(trim((string) ($raw['vehicle']['vin'] ?? '')));
         if ($configuredVin === '' || $receivedVin !== $configuredVin) {
             return '';
@@ -285,12 +285,12 @@ trait MySkodaNotificationTrait
      */
     private function updateDisabledVehicleServicesFromStoredData(): void
     {
-        $raw = json_decode($this->ReadAttributeString('RawData'), true);
-        if (!is_array($raw) || !is_array($raw['vehicle'] ?? null)) {
+        $raw = $this->storedVehicleEnvelope();
+        if (!is_array($raw['vehicle'] ?? null)) {
             return;
         }
 
-        $configuredVin = strtoupper(trim($this->ReadPropertyString('VIN')));
+        $configuredVin = $this->configuredVin();
         $responseVin = strtoupper(trim((string) ($raw['vehicle']['vin'] ?? '')));
         if ($configuredVin === '' || $responseVin !== $configuredVin) {
             return;

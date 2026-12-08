@@ -8,7 +8,7 @@ MySkoda ist ein Gerätemodul für Symcon. Eine Instanz repräsentiert ein Fahrze
 
 Das Modul liest Fahrzeug-, Lade-, Kraftstoff-, Klima-, Standort- und Statusdaten. Es unterstützt Lade- und Klimabefehle, Standheizung, aktive Lüftung sowie das Lesen und Übertragen von Ladeprofilen per PHP. Welche Daten und Befehle nutzbar sind, hängt vom Fahrzeug und seinen Diensten ab.
 
-Ab Modulversion **1.11.0** wird der API-Vertrag **1.3.0** unterstützt. Dazu gehören die Ladestromsteuerung gemäß Fahrzeugfreigabe und S-PIN-Anforderungen je Operation. Der Ladestatus an Position 330 wird als übersetzter Klartext gespeichert und angezeigt.
+Ab Modulversion **1.11.0** (aktuell **1.11.1**) wird der API-Vertrag **1.3.0** unterstützt. Dazu gehören die Ladestromsteuerung gemäß Fahrzeugfreigabe und S-PIN-Anforderungen je Operation. Der Ladestatus an Position 330 wird als übersetzter Klartext gespeichert und angezeigt.
 
 Fahrzeugvariablen entstehen anhand der gelieferten API-Felder. Zusätzliche skalare Felder werden automatisch erfasst. Optionale Funktionen sind Diagnosevariablen, lokale FIN-Informationsvariablen, Archivierung ausgewählter Werte und Mitteilungen zum Ablauf des API-Keys. Fahrzeugbilder werden lokal als Symcon-Medien gespeichert.
 
@@ -75,11 +75,11 @@ Das Eingabefeld erscheint bei einer Operation mit S-PIN-Anforderung sowie bei ge
 
 FIN/VIN und API-Token eintragen und die Konfiguration übernehmen. Bei neuen Zugangsdaten oder noch fehlenden gespeicherten Fahrzeugdaten wird die Verbindung automatisch geprüft. Die Rückmeldung steht im Bereich **Verbindung**. Einen gesonderten Button „Verbindung testen“ gibt es nicht.
 
-Die Schaltflächen **Jetzt aktualisieren**, **Fahrzeug Bilder aktualisieren**, **Rohe Fahrzeugantwort anzeigen** und **Mitteilung testen** gehören zum Benutzerbetrieb. **Jetzt aktualisieren** ist an eine erfolgreiche Verbindung gebunden und verwendet denselben Fahrzeugabruf wie der zyklische Timer. Es umgeht weder Wartezeiten noch die für zyklische Abrufe geltende Kontingentreserve. Der Bildbutton lädt gespeicherte Bildquellen erneut; der Rohantwort-Button zeigt den gespeicherten Antworttext an. **Mitteilung testen** prüft das ausgewählte Mitteilungsziel unabhängig von der Ablaufwarnung.
+Die Schaltflächen **Jetzt aktualisieren**, **Fahrzeugbilder aktualisieren**, **Rohe Fahrzeugantwort anzeigen** und **Mitteilung testen** gehören zum Benutzerbetrieb. **Jetzt aktualisieren** ist an eine erfolgreiche Verbindung gebunden und verwendet denselben Fahrzeugabruf wie der zyklische Timer. Es umgeht weder Wartezeiten noch die für zyklische Abrufe geltende Kontingentreserve. Der Bildbutton lädt gespeicherte Bildquellen erneut; der Rohantwort-Button zeigt den gespeicherten Antworttext an. **Mitteilung testen** prüft das ausgewählte Mitteilungsziel unabhängig von der Ablaufwarnung.
 
 Im Formular ist zunächst nur **Verbindung** aufgeklappt. Weitere Einstellungen befinden sich in **Abfrage und Steuerung**, **Archivierung**, **Mitteilungen** und **Zusätzliche Daten**. Die FIN-Auswertung steht vor **Hilfe und Dokumentation**. Nach dem Empfang der Fahrzeugdaten sind fahrzeugabhängige Einstellungen beim erneuten Öffnen des Formulars sichtbar.
 
-### Bedeutung von „Detail- und Diagnosevariablen anlegen“
+### Bedeutung von „Diagnose- und API-Statusvariablen anlegen“
 
 `ShowDetails` wird für normale Fahrzeugdaten und Remote-Befehle nicht benötigt. Fahrzeugname, Kennzeichen, Parkadresse, Koordinaten, Türen, Fenster und allgemeine Lade-/Klimadetails werden unabhängig von dieser Option angelegt. Gespeicherte Ladeorte haben einen eigenen, unabhängigen Schalter `ShowChargingLocations`.
 
@@ -398,7 +398,7 @@ Zusätzlich prüft das Modul beim erkannten `iprenders`-Namensschema weitere Fah
 | 44 | `VehicleImageInteriorSide` | Innenraum Seite |
 | 45 | `VehicleImageInteriorBoot` | Kofferraum |
 
-Die Außen-Seitenansicht ist das reguläre `VehicleImage`, sofern `vehicle.renderUrl` diese Ansicht liefert. Andere Ansichten oder zusammengesetzte App-Darstellungen werden nicht als eigenständige Medien angelegt. Es besteht keine Zusage, dass alle fünf Zusatzansichten für ein Fahrzeug verfügbar sind. Bei gleicher FIN und Render-URL werden die Zusatzansichten nach der ersten Prüfung nicht bei jedem regulären Abruf erneut angefragt. Eine geänderte FIN oder Render-URL sowie die Schaltfläche **Fahrzeug Bilder aktualisieren** lösen eine erneute Prüfung aus.
+Die Außen-Seitenansicht ist das reguläre `VehicleImage`, sofern `vehicle.renderUrl` diese Ansicht liefert. Andere Ansichten oder zusammengesetzte App-Darstellungen werden nicht als eigenständige Medien angelegt. Es besteht keine Zusage, dass alle fünf Zusatzansichten für ein Fahrzeug verfügbar sind. Bei gleicher FIN und Render-URL werden die Zusatzansichten nach der ersten Prüfung nicht bei jedem regulären Abruf erneut angefragt. Eine geänderte FIN oder Render-URL sowie die Schaltfläche **Fahrzeugbilder aktualisieren** lösen eine erneute Prüfung aus.
 
 Die Dateien werden im Symcon-Medienverzeichnis gespeichert und über Medienobjekte unterhalb der Instanz bereitgestellt. Das Modul aktualisiert dabei den Medieninhalt und seine Verwaltungsinformationen im Beschreibungsfeld des Mediums. `MSKODA_RefreshVehicleImage` meldet den Erfolg des Hauptbildes; Fehler einzelner Zusatzansichten erscheinen im Debug.
 
@@ -428,7 +428,7 @@ Ein von der API abgelehnter, nicht leerer API-Key kann beim Abruf zu 202 führen
 
 Für eine Fehlerprüfung sind Instanzstatus, Verbindungsrückmeldung, die optionalen `PartialErrors`, `PendingCommands`, `CommandStatus` und der Symcon-Debugbereich vorgesehen. Die Anzeige **Rohe Fahrzeugantwort anzeigen** formatiert gültiges JSON zur Lesbarkeit. Die zugehörige PHP-Funktion liefert dagegen den exakten gespeicherten Text.
 
-Bei API-Störungen ist der letzte gültige Arbeitsdatensatz weiterhin vorhanden; er ist dadurch nicht automatisch aktuell. Insbesondere bei den API-Fehlern `VEHICLE_STATUS_DISABLED`, `ODOMETER_DISABLED` und `PARKING_POSITION_DISABLED` bleiben bestehende Werte der jeweiligen Bereiche gegebenenfalls unverändert, weil Škoda diese Informationen nicht mehr liefert. Fehlende Fahrzeugbereiche oder nicht bestätigte Zustände dürfen nicht als erfolgreich ausgeführter Befehl interpretiert werden. Auch die Rückmeldung „Bestätigt“ im Befehlsstatus bezeichnet die API-Annahme, nicht eine separate Ausführungsbestätigung aus dem Fahrzeug.
+Bei API-Störungen ist der letzte gültige Arbeitsdatensatz weiterhin vorhanden; er ist dadurch nicht automatisch aktuell. Insbesondere bei den API-Fehlern `VEHICLE_STATUS_DISABLED`, `ODOMETER_DISABLED` und `PARKING_POSITION_DISABLED` bleiben bestehende Werte der jeweiligen Bereiche gegebenenfalls unverändert, weil Škoda diese Informationen nicht mehr liefert. Fehlende Fahrzeugbereiche oder nicht bestätigte Zustände dürfen nicht als erfolgreich ausgeführter Befehl interpretiert werden. Die Rückmeldung „Angenommen“ im Befehlsstatus bezeichnet die API-Annahme, nicht eine Ausführungsbestätigung aus dem Fahrzeug.
 
 ## 12. Datenschutz und externe Dienste
 

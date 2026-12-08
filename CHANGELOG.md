@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.11.1 – Konsolidierung
+
+- Befehlsstatus meldet eine angenommene API-Anfrage jetzt als „Angenommen: …“ statt „Bestätigt: …“. Die Annahme durch die API ist keine Ausführungsbestätigung aus dem Fahrzeug; der Text sagt das jetzt selbst.
+- `MSKODA_SetChargeMode` meldet einen nicht unterstützten Lademodus wie alle anderen Befehle als abgelehnten Befehl („Befehl abgelehnt: Lademodus - …“).
+- Fehlt die OpenAPI-Definition für Ladelimit oder Lademodus, wird nur der Befehl abgelehnt. Der Instanzstatus springt dadurch nicht mehr auf „Verbindung fehlgeschlagen“.
+- Deutsche Beschriftung „Fahrzeugbilder aktualisieren“ korrigiert.
+- Interne Vereinheitlichung ohne Änderung an Variablen, Idents, Positionen oder Darstellungen: gemeinsame Helfer für FIN, Fahrzeugpfad, Zugangsdaten-Fingerprint und gespeicherte Fahrzeugantwort; doppelte Rücksetz- und Darstellungslogik zusammengeführt; ungenutzter Code und 15 ungenutzte Übersetzungen entfernt.
+- Prüfungen: `tests/run_all.sh` als gemeinsamer Einstieg für Pipeline und lokale Ausführung, neuer Test `command_consistency.php`, Strukturprüfung erkennt ungenutzte Übersetzungen. Veraltete Datei `tests/README_new.md` entfernt.
+
 ## 1.11.0 – MyŠkoda Public API 1.3.0
 
 - `requiresSpin` wird je Fahrzeugoperation ausgewertet: Die S-PIN wird nur bei Bedarf verlangt und übertragen. Bei älteren Antworten ohne dieses Feld bleibt der Standheizungsstart S-PIN-pflichtig.
@@ -24,10 +33,8 @@
 - Interner Versandmerker für deaktivierte Fahrzeugdienste: nach erfolgreicher Info-Mitteilung gesetzt, erst bei tatsächlicher Wiederkehr aller betroffenen Fahrzeugdaten zurückgesetzt. Vor dem Update bestehende Fehler werden erkannt.
 - Info-Mitteilungen zu Škoda-seitig deaktivierten Fahrzeugdiensten werden unabhängig von der API-Key-Ablaufwarnung versendet und beim Modulupdate auch anhand einer gültigen gespeicherten Fahrzeugantwort geprüft.
 - Erkennung von Škoda-seitig deaktivierten Fahrzeugdiensten anhand der API-Teilfehler: Warnung direkt beim API-Token und optionale einmalige Info-Mitteilung über die konfigurierte Visualisierung. Die betroffenen Werte werden nicht mehr aktualisiert; ein abgelaufener Car Connect-Fernzugriff wird nur als mögliche Ursache genannt.
-
 - Die Instanzkonfiguration bietet unabhängige Schalter für Diagnose, Ladeorte und FIN-Daten inklusive Variablen-Richtwerten und konkreter Ladeort-Vorschau.
 - Kopfzeile mit dynamischer Instanzbezeichnung, geliefertem Fahrzeugnamen und Kennzeichen (ohne FIN); passendes vorhandenes Fahrzeugbild linksbündig mit 240 px Breite (Basisbild zuerst, sonst verfügbare Ansicht).
-
 - Anbindung eines Škoda-Fahrzeugs je Instanz über die offizielle MyŠkoda Public API mit FIN/VIN und API-Key.
 - Fahrzeug-, Lade-, Kraftstoff-, Klima-, Standort- und Statusdaten als Symcon-Variablen mit festen Idents für bekannte Datenpunkte und deutschen Anzeigen.
 - Fahrzeugbezogene Variablen werden angelegt, sobald das zugehörige API-Feld vorhanden und nicht `null` ist. Zusätzliche skalare API-Felder werden automatisch als weitere Lesewerte erfasst.

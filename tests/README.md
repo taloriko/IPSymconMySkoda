@@ -184,7 +184,7 @@ Weitere unbekannte skalare API-Felder werden automatisch mit aus dem API-Pfad ab
 
 ## Automatisierte Prüfungen
 
-Die GitHub-Actions-Pipeline führt PHP-Syntaxprüfung, JSON-Prüfung, Struktur-/Schnittstellenprüfung und isolierte Laufzeitprüfungen aus. Die Strukturprüfung vergleicht die bekannten Idents, Datentypen und Positionen sowie die öffentlichen Funktionsnamen mit `public_api_contract.json` und prüft die deutschen Übersetzungen. Der Vertrag enthält 85 bekannte Variablendefinitionen einschließlich optionaler FIN- und Diagnosewerte sowie 16 öffentliche Funktionen. Das ist keine feste Variablenanzahl pro Fahrzeug.
+Die GitHub-Actions-Pipeline führt PHP-Syntaxprüfung, JSON-Prüfung, Struktur-/Schnittstellenprüfung und isolierte Laufzeitprüfungen aus. Die Strukturprüfung vergleicht die bekannten Idents, Datentypen und Positionen sowie die öffentlichen Funktionsnamen mit `public_api_contract.json` und prüft die deutschen Übersetzungen in beide Richtungen: Jeder verwendete Text braucht eine Übersetzung, und jede Übersetzung muss noch verwendet werden. Der Vertrag enthält 85 bekannte Variablendefinitionen einschließlich optionaler FIN- und Diagnosewerte sowie 16 öffentliche Funktionen. Das ist keine feste Variablenanzahl pro Fahrzeug.
 
 **Die Markdown-Tabellen werden nicht automatisch mit dem Code verglichen.** Der Strukturtest kontrolliert das Vorhandensein der benötigten Dokumentationsdateien, liest aber weder README-Tabellen als Variablenvertrag ein noch bevorzugt er eine Datei anhand ihres Namenszusatzes. Inhaltliche Dokumentationsänderungen müssen daher zusätzlich geprüft werden.
 
@@ -194,25 +194,12 @@ Die GitHub-Actions-Pipeline führt PHP-Syntaxprüfung, JSON-Prüfung, Struktur-/
 
 `api_1_2_contract.php` prüft Ladefehlerzustand und Fehlerursache sowie die Parameterfreigaben des Standheizungsstarts. `api_1_3_contract.php` ergänzt `requiresSpin`, Objekt- und String-Einträge der Parameterliste, die beiden Ladestrom-Requestformen, erlaubte Werte, lokale Ablehnung fehlender oder mehrdeutiger Freigaben, Bedienaktionen und Erhalt eigener Präsentationen. Der Wechsel zwischen Ladestromauswahl und normaler Wertanzeige bei geänderter Freigabe, Remote-Einstellung oder S-PIN ist ebenfalls abgedeckt. Eine nachgebildete HTTP-Grenze prüft Methode, Pfad, Body, Annahme mit 202, Rücksetzen bei Fehlern einschließlich 403/429 und blockierte Anfragen. Es werden keine echten Fahrzeugbefehle gesendet.
 
-`charging_state_text.php` prüft die deutschen Ladestatus-Texte mit der echten Übersetzungsdatei, neue Textdarstellungen, fehlende und unbekannte Zustände sowie die Migration alter 7-/8-Options-Darstellungen. Eigene Metadaten, wiederholte Migration und `ApplyChanges` ohne neue API-Abfrage sind eingeschlossen. `vehicle_refresh_regression.php` deckt die Aktualisierung vorhandener Datenpunkte ab; `disabled_vehicle_services.php` prüft Dienstwarnungen und Mitteilungen.
+`charging_state_text.php` prüft die deutschen Ladestatus-Texte mit der echten Übersetzungsdatei, neue Textdarstellungen, fehlende und unbekannte Zustände sowie die Migration alter 7-/8-Options-Darstellungen. Eigene Metadaten, wiederholte Migration und `ApplyChanges` ohne neue API-Abfrage sind eingeschlossen. `vehicle_refresh_regression.php` deckt die Aktualisierung vorhandener Datenpunkte ab; `disabled_vehicle_services.php` prüft Dienstwarnungen und Mitteilungen. `command_consistency.php` stellt sicher, dass alle Befehlswege Ablehnungen gleich melden, eine fehlende OpenAPI-Operation den Verbindungsstatus nicht verändert und eine API-Annahme als „Angenommen“ statt als Ausführung gemeldet wird.
 
-Lokal im Repository ausführen, nicht innerhalb einer produktiven Symcon-Instanz:
+Lokal im Repository ausführen, nicht innerhalb einer produktiven Symcon-Instanz. Die GitHub-Pipeline verwendet dasselbe Skript:
 
 ```sh
-find MySkoda tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
-python3 -m json.tool library.json > /dev/null
-python3 -m json.tool MySkoda/module.json > /dev/null
-python3 -m json.tool MySkoda/form.json > /dev/null
-python3 -m json.tool MySkoda/locale.json > /dev/null
-python3 -m json.tool tests/public_api_contract.json > /dev/null
-python3 tests/validate_structure.py
-php -d disable_functions=curl_init,curl_exec tests/runtime_invariants.php
-php -d disable_functions=curl_init,curl_exec tests/api_information_values.php
-php -d disable_functions=curl_init,curl_exec tests/vehicle_refresh_regression.php
-php -d disable_functions=curl_init,curl_exec tests/disabled_vehicle_services.php
-php -d disable_functions=curl_init,curl_exec tests/api_1_2_contract.php
-php -d disable_functions=curl_init,curl_exec tests/api_1_3_contract.php
-php -d disable_functions=curl_init,curl_exec tests/charging_state_text.php
+sh tests/run_all.sh
 ```
 
 ## Praktische Abnahme

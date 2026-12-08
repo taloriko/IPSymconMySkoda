@@ -2,7 +2,7 @@
 
 MySkoda verbindet ein Škoda-Fahrzeug über die offizielle MyŠkoda Public API mit Symcon. Eine Instanz steht für eine FIN/VIN. Fahrzeugdaten werden zyklisch abgefragt und als Variablen bereitgestellt. Die verfügbaren Daten und Befehle hängen vom Fahrzeug und den freigeschalteten Diensten ab.
 
-Modulversion **1.11.0** unterstützt den API-Vertrag **1.3.0** mit fahrzeugabhängiger Ladestromsteuerung und S-PIN-Anforderungen je Operation. Der Ladestatus an Position 330 wird als übersetzter Klartext gespeichert und angezeigt.
+Modulversion **1.11.1** unterstützt den API-Vertrag **1.3.0** mit fahrzeugabhängiger Ladestromsteuerung und S-PIN-Anforderungen je Operation. Der Ladestatus an Position 330 wird als übersetzter Klartext gespeichert und angezeigt.
 
 ## Enthaltenes Modul
 

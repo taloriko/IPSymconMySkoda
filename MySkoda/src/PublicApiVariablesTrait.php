@@ -203,12 +203,8 @@ trait MySkodaPublicApiVariablesTrait
 
     private function updatePublicApiValuesFromRawData(): void
     {
-        $raw = json_decode($this->ReadAttributeString('RawData'), true);
-        if (!is_array($raw)) {
-            return;
-        }
-
-        $vehicle = isset($raw['vehicle']) && is_array($raw['vehicle']) ? $raw['vehicle'] : [];
+        $raw = $this->storedVehicleEnvelope();
+        $vehicle = is_array($raw['vehicle'] ?? null) ? $raw['vehicle'] : [];
         if ($vehicle === []) {
             return;
         }
@@ -279,7 +275,7 @@ trait MySkodaPublicApiVariablesTrait
         }
 
         if (@$this->GetIDForIdent('APISupportedFeatures') !== false) {
-            $this->setPublicApiInformation('APISupportedFeatures', $this->publicApiSupportedFeatures($vehicle, $errors));
+            $this->setPublicApiInformation('APISupportedFeatures', $this->publicApiSupportedFeatures($vehicle));
         }
 
         $this->updateDynamicApiVariables($vehicle);
@@ -320,21 +316,29 @@ trait MySkodaPublicApiVariablesTrait
         }
     }
 
+    /**
+     * API paths that are handled by fixed variables or are not meant to become
+     * generic read values. Everything else scalar is created dynamically.
+     */
+    private function isDynamicApiPath(string $path): bool
+    {
+        static $known = null;
+        if ($known === null) {
+            $known = array_fill_keys(['renderUrl', 'operations', 'remoteOperations'], true);
+            foreach ($this->knownVehicleDataPaths() as $knownPath) {
+                $known[$knownPath] = true;
+            }
+            foreach ($this->publicApiVariableDefinitions() as $entry) {
+                $known[(string) $entry['path']] = true;
+            }
+        }
+        return !isset($known[$path]) && !str_ends_with($path, '.carCapturedTimestamp');
+    }
+
     private function ensureDynamicApiVariables(array $vehicle): void
     {
-        $known = [];
-        foreach ($this->knownVehicleDataPaths() as $path) {
-            $known[$path] = true;
-        }
-        foreach ($this->publicApiVariableDefinitions() as $entry) {
-            $known[(string) $entry['path']] = true;
-        }
-        foreach (['renderUrl', 'operations', 'remoteOperations'] as $path) {
-            $known[$path] = true;
-        }
-
         foreach ($this->flattenDynamicApiScalars($vehicle, $this->ReadPropertyBoolean('ShowChargingLocations')) as $path => $value) {
-            if (isset($known[$path]) || str_ends_with($path, '.carCapturedTimestamp')) {
+            if (!$this->isDynamicApiPath($path)) {
                 continue;
             }
             try {
@@ -350,44 +354,30 @@ trait MySkodaPublicApiVariablesTrait
 
     private function updateDynamicApiVariables(array $vehicle): void
     {
-        $known = [];
-        foreach ($this->knownVehicleDataPaths() as $path) {
-            $known[$path] = true;
-        }
-        foreach ($this->publicApiVariableDefinitions() as $entry) {
-            $known[(string) $entry['path']] = true;
-        }
-        foreach (['renderUrl', 'operations', 'remoteOperations'] as $path) {
-            $known[$path] = true;
-        }
-
         foreach ($this->flattenDynamicApiScalars($vehicle, true) as $path => $value) {
-            if (isset($known[$path]) || str_ends_with($path, '.carCapturedTimestamp')) {
+            if (!$this->isDynamicApiPath($path)) {
                 continue;
             }
             $ident = $this->dynamicApiIdent($path);
-            {
-                $id = @$this->GetIDForIdent($ident);
-                if ($id === false || !IPS_VariableExists($id)) {
+            $id = @$this->GetIDForIdent($ident);
+            if ($id === false || !IPS_VariableExists($id)) {
+                continue;
+            }
+            try {
+                $typedValue = match ((int) IPS_GetVariable($id)['VariableType']) {
+                    VARIABLETYPE_BOOLEAN => is_bool($value) ? $value : null,
+                    VARIABLETYPE_INTEGER => is_int($value) ? $value : null,
+                    VARIABLETYPE_FLOAT => is_numeric($value) ? (float) $value : null,
+                    VARIABLETYPE_STRING => is_scalar($value) ? (string) $value : null,
+                    default => null
+                };
+                if ($typedValue === null) {
+                    $this->SendDebug('API type mismatch', $ident . ': ' . get_debug_type($value), 0);
                     continue;
                 }
-                try {
-                    $type = (int) IPS_GetVariable($id)['VariableType'];
-                    $typedValue = match ($type) {
-                        VARIABLETYPE_BOOLEAN => is_bool($value) ? $value : null,
-                        VARIABLETYPE_INTEGER => is_int($value) ? $value : null,
-                        VARIABLETYPE_FLOAT => is_numeric($value) ? (float) $value : null,
-                        VARIABLETYPE_STRING => is_scalar($value) ? (string) $value : null,
-                        default => null
-                    };
-                    if ($typedValue === null) {
-                        $this->SendDebug('API type mismatch', $ident . ': ' . get_debug_type($value), 0);
-                        continue;
-                    }
-                    $this->SetValue($ident, $typedValue);
-                } catch (Throwable $error) {
-                    $this->LogMessage(sprintf('MySkoda: API value %s: %s', $ident, $error->getMessage()), KL_WARNING);
-                }
+                $this->SetValue($ident, $typedValue);
+            } catch (Throwable $error) {
+                $this->LogMessage(sprintf('MySkoda: API value %s: %s', $ident, $error->getMessage()), KL_WARNING);
             }
         }
     }
@@ -830,7 +820,7 @@ trait MySkodaPublicApiVariablesTrait
         return is_string($json) ? $json : '';
     }
 
-    private function publicApiSupportedFeatures(array $vehicle, array $errors): string
+    private function publicApiSupportedFeatures(array $vehicle): string
     {
         $parts = ['status', 'fuelStatus', 'odometer', 'parkingPosition', 'airConditioning', 'auxiliaryHeating', 'activeVentilation', 'charging', 'chargingProfiles'];
         $supported = [];
@@ -844,23 +834,6 @@ trait MySkodaPublicApiVariablesTrait
 
     private function publicApiEnumPresentation(string $icon, array $states): array
     {
-        $options = [];
-        foreach ($states as [$value, $caption, $optionIcon, $color]) {
-            $options[] = [
-                'Value' => $value,
-                'Caption' => $this->Translate($caption),
-                'IconActive' => $optionIcon !== '',
-                'IconValue' => $optionIcon,
-                'ColorActive' => $color >= 0,
-                'ColorValue' => $color
-            ];
-        }
-
-        return [
-            'PRESENTATION' => VARIABLE_PRESENTATION_VALUE_PRESENTATION,
-            'ICON' => $icon,
-            'COLOR' => -1,
-            'OPTIONS' => json_encode($options, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
-        ];
+        return $this->stateValuePresentation($icon, $states);
     }
 }

@@ -62,27 +62,16 @@ trait MySkodaCoreTrait
 
         $this->SetVisualizationType(0);
 
-        $vin = strtoupper(trim($this->ReadPropertyString('VIN')));
-        $token = trim($this->ReadPropertyString('APIToken'));
         $interval = max(180, $this->ReadPropertyInteger('Interval'));
 
-        $this->SetSummary($vin);
+        $this->SetSummary($this->configuredVin());
         $this->registerVariables();
         $this->applyActions();
         $this->initializeChargingHistory();
 
-        if (!$this->isVinValid($vin) || $token === '') {
+        if (!$this->configurationValid()) {
             $this->SetTimerInterval('UpdateTimer', 0);
-            $this->WriteAttributeInteger('ApiKeyExpiresAt', 0);
-            $this->WriteAttributeInteger('KeyExpiryNotifiedFor', 0);
-            $this->WriteAttributeInteger('KeyExpiryNotificationLastAttempt', 0);
-            $this->WriteAttributeString('DisabledServicesNotifiedSignature', '');
-            $this->WriteAttributeString('DisabledServicesLastAttemptSignature', '');
-            $this->WriteAttributeInteger('DisabledServicesLastAttemptAt', 0);
-            $this->WriteAttributeBoolean('DisabledServicesNotificationSent', false);
-            $this->WriteAttributeString('DisabledServicesPendingRecovery', '');
-            $this->WriteAttributeInteger('DisabledServicesNotificationLastAttempt', 0);
-            $this->WriteAttributeInteger('DisabledServicesNotificationSentAt', 0);
+            $this->resetCredentialState();
             $this->updateKeyExpiryWarning();
             $this->setConnectionFeedback(
                 'not_configured',
@@ -94,21 +83,12 @@ trait MySkodaCoreTrait
 
         $this->SetTimerInterval('UpdateTimer', $interval * 1000);
 
-        $fingerprint = hash('sha256', $vin . '|' . $token);
+        $fingerprint = $this->configurationFingerprint();
         $configurationChanged = $fingerprint !== $this->ReadAttributeString('ConfigFingerprint');
         $this->WriteAttributeString('ConfigFingerprint', $fingerprint);
 
         if ($configurationChanged) {
-            $this->WriteAttributeInteger('ApiKeyExpiresAt', 0);
-            $this->WriteAttributeInteger('KeyExpiryNotifiedFor', 0);
-            $this->WriteAttributeInteger('KeyExpiryNotificationLastAttempt', 0);
-            $this->WriteAttributeString('DisabledServicesNotifiedSignature', '');
-            $this->WriteAttributeString('DisabledServicesLastAttemptSignature', '');
-            $this->WriteAttributeInteger('DisabledServicesLastAttemptAt', 0);
-            $this->WriteAttributeBoolean('DisabledServicesNotificationSent', false);
-            $this->WriteAttributeString('DisabledServicesPendingRecovery', '');
-            $this->WriteAttributeInteger('DisabledServicesNotificationLastAttempt', 0);
-            $this->WriteAttributeInteger('DisabledServicesNotificationSentAt', 0);
+            $this->resetCredentialState();
         }
 
         $this->updateKeyExpiryWarning();
@@ -179,8 +159,7 @@ trait MySkodaCoreTrait
 
     public function GetChargingProfiles(): string
     {
-        $raw = json_decode($this->ReadAttributeString('RawData'), true);
-        $profiles = $this->path($raw, 'vehicle.chargingProfiles', []);
+        $profiles = $this->path($this->storedVehicle(), 'chargingProfiles', []);
 
         return json_encode(
             $profiles,
@@ -190,12 +169,8 @@ trait MySkodaCoreTrait
 
     public function GetRemoteOperations(): string
     {
-        $raw = json_decode($this->ReadAttributeString('RawData'), true);
-        $operations = $this->path(
-            $raw,
-            'vehicle.operations',
-            $this->path($raw, 'vehicle.remoteOperations', [])
-        );
+        $vehicle = $this->storedVehicle();
+        $operations = $this->path($vehicle, 'operations', $this->path($vehicle, 'remoteOperations', []));
 
         return json_encode(
             $operations,
@@ -221,11 +196,7 @@ trait MySkodaCoreTrait
             return false;
         }
 
-        $vin = strtoupper(trim($this->ReadPropertyString('VIN')));
-        $response = $this->request(
-            'GET',
-            '/api/v1/vehicles/' . rawurlencode($vin)
-        );
+        $response = $this->request('GET', $this->vehicleApiPath());
 
         $this->WriteAttributeString(
             'LastVehicleResponseRaw',
@@ -295,9 +266,8 @@ trait MySkodaCoreTrait
         }
 
         $caption = 'MySkoda - ' . $instanceName;
-        $configuredVIN = strtoupper(trim($this->ReadPropertyString('VIN')));
-        $raw = json_decode($this->ReadAttributeString('RawData'), true);
-        $vehicle = is_array($raw) && is_array($raw['vehicle'] ?? null) ? $raw['vehicle'] : [];
+        $configuredVIN = $this->configuredVin();
+        $vehicle = $this->storedVehicle();
         $receivedVIN = strtoupper(trim((string) ($vehicle['vin'] ?? '')));
         if ($configuredVIN !== '' && $configuredVIN === $receivedVIN) {
             $vehicleName = trim((string) ($vehicle['name'] ?? ''));
@@ -347,8 +317,7 @@ trait MySkodaCoreTrait
 
     private function chargingLocationVariableEstimateCaption(): string
     {
-        $raw = json_decode($this->ReadAttributeString('RawData'), true);
-        $vehicle = is_array($raw) && is_array($raw['vehicle'] ?? null) ? $raw['vehicle'] : [];
+        $vehicle = $this->storedVehicle();
         $profiles = $this->path($vehicle, 'chargingProfiles.profiles', null);
         if (!is_array($profiles)) {
             return $this->Translate('No charging locations have been received yet; variable count is unknown.');
@@ -452,11 +421,7 @@ trait MySkodaCoreTrait
 
     private function vehicleProvidesValue(string $path): bool
     {
-        $raw = json_decode($this->ReadAttributeString('RawData'), true);
-        if (!is_array($raw)) {
-            return false;
-        }
-        $vehicle = isset($raw['vehicle']) && is_array($raw['vehicle']) ? $raw['vehicle'] : [];
+        $vehicle = $this->storedVehicle();
         return $vehicle !== [] && $this->pathHasValue($vehicle, $path);
     }
 
@@ -512,6 +477,24 @@ trait MySkodaCoreTrait
             $this->UpdateFormField('DisabledServicesAlertFeedback', 'caption', $this->disabledServicesAlertFeedbackCaption());
         } catch (Throwable) {
         }
+    }
+
+    /**
+     * Clears state that belongs to previous credentials or an unconfigured
+     * instance: API key expiry and both notification deduplication states.
+     */
+    private function resetCredentialState(): void
+    {
+        $this->WriteAttributeInteger('ApiKeyExpiresAt', 0);
+        $this->WriteAttributeInteger('KeyExpiryNotifiedFor', 0);
+        $this->WriteAttributeInteger('KeyExpiryNotificationLastAttempt', 0);
+        $this->WriteAttributeString('DisabledServicesNotifiedSignature', '');
+        $this->WriteAttributeString('DisabledServicesLastAttemptSignature', '');
+        $this->WriteAttributeInteger('DisabledServicesLastAttemptAt', 0);
+        $this->WriteAttributeBoolean('DisabledServicesNotificationSent', false);
+        $this->WriteAttributeString('DisabledServicesPendingRecovery', '');
+        $this->WriteAttributeInteger('DisabledServicesNotificationLastAttempt', 0);
+        $this->WriteAttributeInteger('DisabledServicesNotificationSentAt', 0);
     }
 
     private function connectionFeedbackCaption(): string

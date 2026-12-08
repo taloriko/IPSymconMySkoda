@@ -6,8 +6,7 @@ trait MySkodaApiTrait
 {
     private function sendSimpleCommand(string $relativePath): bool
     {
-        $vin = rawurlencode(strtoupper(trim($this->ReadPropertyString('VIN'))));
-        $path = '/api/v1/vehicles/' . $vin . '/' . ltrim($relativePath, '/');
+        $path = $this->vehicleApiPath($relativePath);
 
         $operationName = match (trim($relativePath, '/')) {
             'charging/start' => 'startCharging',
@@ -25,7 +24,6 @@ trait MySkodaApiTrait
 
     private function startClimateInternal(float $temperature): bool
     {
-        $vin = rawurlencode(strtoupper(trim($this->ReadPropertyString('VIN'))));
         $body = [
             'targetTemperature' => [
                 'value' => max(16.0, min(30.0, $temperature)),
@@ -35,17 +33,14 @@ trait MySkodaApiTrait
 
         // Optional according to the Public API. Only send it when this vehicle
         // actually reports the setting in its current vehicle data.
-        $raw = json_decode($this->ReadAttributeString('RawData'), true);
-        $withoutExternalPower = is_array($raw)
-            ? $this->path($raw, 'vehicle.airConditioning.airConditioningWithoutExternalPower', null)
-            : null;
+        $withoutExternalPower = $this->path($this->storedVehicle(), 'airConditioning.airConditioningWithoutExternalPower', null);
         if ($withoutExternalPower !== null) {
             $body['airConditioningWithoutExternalPower'] = $this->ReadPropertyBoolean('ClimateWithoutExternalPower');
         }
 
         return $this->sendCommand(
             'POST',
-            '/api/v1/vehicles/' . $vin . '/air-conditioning/start',
+            $this->vehicleApiPath('air-conditioning/start'),
             $body,
             'startAirConditioning'
         );
@@ -53,14 +48,9 @@ trait MySkodaApiTrait
 
     private function commandTemperatureUnit(): string
     {
-        $raw = json_decode($this->ReadAttributeString('RawData'), true);
-        if (!is_array($raw)) {
-            return 'CELSIUS';
-        }
-
         $unit = strtoupper((string) $this->path(
-            $raw,
-            'vehicle.airConditioning.targetTemperature.unit',
+            $this->storedVehicle(),
+            'airConditioning.targetTemperature.unit',
             'CELSIUS'
         ));
 
@@ -75,8 +65,9 @@ trait MySkodaApiTrait
                 $this->Translate('OpenAPI operation not found: %s'),
                 $purpose
             );
+            // A missing command definition is a command rejection, not a
+            // broken vehicle connection (same rule as sendCommand()).
             $this->WriteAttributeString('LastError', $message);
-            $this->SetStatus(202);
             return false;
         }
 
@@ -257,7 +248,7 @@ trait MySkodaApiTrait
      */
     private function debugPath(string $path): string
     {
-        $vin = strtoupper(trim($this->ReadPropertyString('VIN')));
+        $vin = $this->configuredVin();
         if ($vin === '') {
             return $path;
         }
