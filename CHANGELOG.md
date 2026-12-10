@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.11.2 – Prüfung von FIN und API-Token
+
+- API-Token wird vor dem ersten Abruf auf Plausibilität geprüft: Leerzeichen oder Zeilenumbrüche im Token, mitkopiertes `X-API-Key:`/`Bearer`, Anführungszeichen, Nicht-ASCII-Zeichen, eine FIN im Tokenfeld und weniger als 16 Zeichen werden mit konkretem Hinweis abgelehnt. Škoda dokumentiert kein Schlüsselformat; geprüft werden daher nur Werte, die nie funktionieren können.
+- Verbindungsrückmeldung nennt die konkrete Ursache (z. B. FIN mit 16 statt 17 Zeichen) statt nur „FIN oder API-Token fehlt oder ist ungültig“.
+- Dokumentierte API-Fehler `api-key-expired` (401) und `api-key-not-authorized` (403) sowie ein abgelehnter Token (401) werden verständlich gemeldet und setzen Status 201 statt 202.
+- FIN-Feld im Formular akzeptiert Kleinbuchstaben, die das Modul ohnehin in Großbuchstaben umwandelt.
+- README: Statustabelle an das Verhalten von 1.11.1 angepasst (fehlende OpenAPI-Operation setzt keinen Fehlerstatus mehr).
+
 ## 1.11.1 – Konsolidierung
 
 - Befehlsstatus meldet eine angenommene API-Anfrage jetzt als „Angenommen: …“ statt „Bestätigt: …“. Die Annahme durch die API ist keine Ausführungsbestätigung aus dem Fahrzeug; der Text sagt das jetzt selbst.

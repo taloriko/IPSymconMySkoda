@@ -17,7 +17,7 @@
           "type": "ValidationTextBox",
           "name": "VIN",
           "caption": "VIN",
-          "validate": "^[A-HJ-NPR-Z0-9]{17}$"
+          "validate": "^\\s*[A-HJ-NPR-Za-hj-npr-z0-9]{17}\\s*$"
         },
         {
           "type": "PasswordTextBox",

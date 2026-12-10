@@ -55,7 +55,9 @@ final class MySkoda extends IPSModuleStrict
 
     private const API_ROOT = 'https://public.api.connect.skoda-auto.cz';
     private const OPENAPI_URL = self::API_ROOT . '/v3/api-docs';
-    private const USER_AGENT = 'Symcon-MySkoda/1.11.1';
+    // Plausibility floor only; Skoda documents no key format or length.
+    private const MIN_API_TOKEN_LENGTH = 16;
+    private const USER_AGENT = 'Symcon-MySkoda/1.11.2';
     private const QUOTA_RESERVE = 2;
 
     public function Update(): void

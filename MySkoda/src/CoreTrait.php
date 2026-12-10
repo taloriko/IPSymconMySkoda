@@ -75,7 +75,7 @@ trait MySkodaCoreTrait
             $this->updateKeyExpiryWarning();
             $this->setConnectionFeedback(
                 'not_configured',
-                $this->Translate('Enter VIN and API token, then apply the configuration.')
+                $this->configurationProblem()
             );
             $this->SetStatus(201);
             return;
@@ -183,7 +183,7 @@ trait MySkodaCoreTrait
         if (!$this->configurationValid()) {
             $this->setConnectionFeedback(
                 'not_configured',
-                $this->Translate('Enter VIN and API token, then apply the configuration.')
+                $this->configurationProblem()
             );
             $this->SetStatus(201);
             return false;

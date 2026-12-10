@@ -6,8 +6,53 @@ trait MySkodaHelpersTrait
 {
     private function configurationValid(): bool
     {
-        return $this->isVinValid($this->configuredVin())
-            && trim($this->ReadPropertyString('APIToken')) !== '';
+        return $this->configurationProblem() === '';
+    }
+
+    /**
+     * Translated reason why VIN or API token cannot be used, or '' if both are
+     * plausible. Skoda does not document a key format, so the token check only
+     * rejects what can never be a working X-API-Key value (typical copy errors).
+     */
+    private function configurationProblem(): string
+    {
+        $vin = $this->configuredVin();
+        if ($vin === '') {
+            return $this->Translate('Enter the VIN (17 characters) and the API token, then apply the configuration.');
+        }
+        if (!$this->isVinValid($vin)) {
+            return sprintf(
+                $this->Translate('The VIN is invalid: it needs exactly 17 letters and digits without I, O and Q (entered: %d characters).'),
+                strlen($vin)
+            );
+        }
+
+        $token = trim($this->ReadPropertyString('APIToken'));
+        if ($token === '') {
+            return $this->Translate('Enter the API token from the MySkoda app (Profile -> Smart Home -> Create key).');
+        }
+        if (preg_match('/^(x-api-key\s*:|bearer\s)/i', $token) === 1) {
+            return $this->Translate('Enter only the key itself, without "X-API-Key:" or "Bearer".');
+        }
+        if (preg_match('/^["\'].*["\']$/s', $token) === 1) {
+            return $this->Translate('Enter the API token without quotation marks.');
+        }
+        if (preg_match('/\s/u', $token) === 1) {
+            return $this->Translate('The API token contains spaces or line breaks. Copy it again from the MySkoda app.');
+        }
+        if (preg_match('/^[\x21-\x7E]+$/', $token) !== 1) {
+            return $this->Translate('The API token contains characters that are not possible in an API key. Copy it again from the MySkoda app.');
+        }
+        if (strtoupper($token) === $vin || $this->isVinValid(strtoupper($token))) {
+            return $this->Translate('The API token field contains a VIN. Enter the API key from the MySkoda app instead.');
+        }
+        if (strlen($token) < self::MIN_API_TOKEN_LENGTH) {
+            return sprintf(
+                $this->Translate('The API token is too short (%d characters). Copy the complete key from the MySkoda app.'),
+                strlen($token)
+            );
+        }
+        return '';
     }
 
     /**

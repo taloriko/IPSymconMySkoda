@@ -318,8 +318,34 @@ trait MySkodaApiTrait
         $this->WriteAttributeString('LastError', $message);
         $this->SendDebug('API error', $message, 0);
         if ($updateInstanceStatus) {
-            $this->SetStatus(((int) ($response['status'] ?? 0)) === 429 ? 203 : 202);
+            $status = (int) ($response['status'] ?? 0);
+            $this->SetStatus(match (true) {
+                $status === 429 => 203,
+                $this->apiKeyProblem($response) !== '' => 201,
+                default => 202
+            });
         }
+    }
+
+    /**
+     * Skoda reports unusable keys with documented problem types:
+     * 401 api-key-expired and 403 api-key-not-authorized (VIN not covered).
+     * A 401 without problem type is treated as a rejected key as well.
+     */
+    private function apiKeyProblem(array $response): string
+    {
+        $status = (int) ($response['status'] ?? 0);
+        $type = basename((string) ($response['json']['type'] ?? ''));
+        if ($type === 'api-key-expired') {
+            return $this->Translate('The API key has expired. Create a new key in the MySkoda app and enter it here.');
+        }
+        if ($type === 'api-key-not-authorized') {
+            return $this->Translate('The API key does not cover this VIN. Check the VIN or select the vehicle when creating the key in the MySkoda app.');
+        }
+        if ($status === 401) {
+            return $this->Translate('The API token was rejected. Check that the complete key from the MySkoda app was entered.');
+        }
+        return '';
     }
 
     private function problemText(array $response): string
@@ -330,6 +356,10 @@ trait MySkodaApiTrait
         }
 
         $status = (int) ($response['status'] ?? 0);
+        $keyProblem = $this->apiKeyProblem($response);
+        if ($keyProblem !== '') {
+            return 'HTTP ' . $status . ': ' . $keyProblem;
+        }
         $json = $response['json'] ?? null;
         if (is_array($json)) {
             $detail = $json['detail'] ?? $json['title'] ?? null;

@@ -8,7 +8,7 @@ MySkoda ist ein Gerätemodul für Symcon. Eine Instanz repräsentiert ein Fahrze
 
 Das Modul liest Fahrzeug-, Lade-, Kraftstoff-, Klima-, Standort- und Statusdaten. Es unterstützt Lade- und Klimabefehle, Standheizung, aktive Lüftung sowie das Lesen und Übertragen von Ladeprofilen per PHP. Welche Daten und Befehle nutzbar sind, hängt vom Fahrzeug und seinen Diensten ab.
 
-Ab Modulversion **1.11.0** (aktuell **1.11.1**) wird der API-Vertrag **1.3.0** unterstützt. Dazu gehören die Ladestromsteuerung gemäß Fahrzeugfreigabe und S-PIN-Anforderungen je Operation. Der Ladestatus an Position 330 wird als übersetzter Klartext gespeichert und angezeigt.
+Ab Modulversion **1.11.0** (aktuell **1.11.2**) wird der API-Vertrag **1.3.0** unterstützt. Dazu gehören die Ladestromsteuerung gemäß Fahrzeugfreigabe und S-PIN-Anforderungen je Operation. Der Ladestatus an Position 330 wird als übersetzter Klartext gespeichert und angezeigt.
 
 Fahrzeugvariablen entstehen anhand der gelieferten API-Felder. Zusätzliche skalare Felder werden automatisch erfasst. Optionale Funktionen sind Diagnosevariablen, lokale FIN-Informationsvariablen, Archivierung ausgewählter Werte und Mitteilungen zum Ablauf des API-Keys. Fahrzeugbilder werden lokal als Symcon-Medien gespeichert.
 
@@ -49,8 +49,8 @@ Anschließend kann unter **Instanz hinzufügen** eine Instanz **MySkoda** angele
 
 | Eigenschaft | Einstellung | Standard / Verhalten |
 |---|---|---|
-| `VIN` | FIN/VIN | leer; 17 Zeichen, keine Buchstaben I, O oder Q |
-| `APIToken` | API-Token | leer; zum Fahrzeug gehörender API-Key |
+| `VIN` | FIN/VIN | leer; 17 Zeichen, keine Buchstaben I, O oder Q; Kleinschreibung wird akzeptiert und in Großbuchstaben umgewandelt |
+| `APIToken` | API-Token | leer; zum Fahrzeug gehörender API-Key; Plausibilitätsprüfung siehe unten |
 | `Interval` | Abfrageintervall | 300 s; Formularbereich 180–3600 s; Laufzeitminimum 180 s |
 | `EnableRemote` | Remote-Steuerung | an; steuert Standard-Bedienaktionen und die Ausführung von Remote-Befehlen |
 | `ClimateWithoutExternalPower` | Klimatisierung ohne externe Stromversorgung erlauben | an; nur sichtbar und beim Klimastart mitgesendet, wenn `airConditioning.airConditioningWithoutExternalPower` vorhanden und nicht `null` ist |
@@ -62,6 +62,18 @@ Anschließend kann unter **Instanz hinzufügen** eine Instanz **MySkoda** angele
 | `NotifyKeyExpiry` | API-Key-Ablaufmitteilung | aus; Mitteilung bei höchstens 30 Tagen API-Key-Restlaufzeit |
 | `NotifyDisabledVehicleServices` | Mitteilung bei deaktivierten Fahrzeugdiensten | aus; einmalige Info je Störung, nach tatsächlicher Wiederherstellung erneut möglich |
 | `NotificationInstanceID` | Visualisierung für Mitteilungen | 0; Kachel-Visualisierung oder WebFront auswählen |
+
+### Prüfung von FIN und API-Token
+
+Škoda legt Format und Länge des API-Keys nicht offen. Die Dokumentation nennt nur den Header `X-API-Key`, den Ablaufzeitpunkt in `X-API-Key-Expires-At` und die Fehlertypen `api-key-expired` (HTTP 401) und `api-key-not-authorized` (HTTP 403). Das Modul prüft den Token deshalb vor dem ersten Abruf nur auf Werte, die nie funktionieren können, also typische Kopierfehler:
+
+- leer oder kürzer als 16 Zeichen
+- Leerzeichen oder Zeilenumbrüche im Token; am Anfang und Ende werden sie ignoriert
+- mitkopiertes `X-API-Key:` oder `Bearer`, umschließende Anführungszeichen
+- Zeichen außerhalb von sichtbarem ASCII, etwa Umlaute
+- eine FIN im Tokenfeld
+
+Ob der Schlüssel wirklich gilt, entscheidet erst die API. Bei abgelaufenem Schlüssel, einem Schlüssel ohne Freigabe für diese FIN oder einem abgelehnten Token (HTTP 401) geht die Instanz ebenfalls in Status 201. Der Instanzstatus zeigt immer den allgemeinen Text von Status 201; die konkrete Ursache steht im Bereich **Verbindung**.
 
 ### Wofür wird die S-PIN benötigt?
 
@@ -420,11 +432,11 @@ Die Instanz zeigt im Bereich **Mitteilungen** den letzten automatischen Prüf- u
 |---:|---|
 | 102 | verbunden / bereit |
 | 104 | als inaktiv definierter Status |
-| 201 | FIN/VIN fehlt oder ist syntaktisch ungültig, oder API-Token ist leer |
-| 202 | Verbindungs-/API-Fehler beim Fahrzeugabruf oder fehlende OpenAPI-Operation für einen skalaren Ladebefehl |
+| 201 | FIN/VIN fehlt oder ist ungültig, API-Token fehlt oder ist unplausibel, oder die API meldet einen abgelaufenen, nicht freigegebenen oder abgelehnten Schlüssel |
+| 202 | sonstiger Verbindungs-/API-Fehler beim Fahrzeugabruf |
 | 203 | Rate-Limit beziehungsweise Wartezeit aktiv |
 
-Ein von der API abgelehnter, nicht leerer API-Key kann beim Abruf zu 202 führen; 201 ist die lokale Konfigurationsprüfung. Ein HTTP-Fehler eines Remote-Befehls setzt eine zuvor verbundene Instanz nicht automatisch auf Fehler. Wartezeiten und fehlende OpenAPI-Operationen können den Instanzstatus trotzdem beeinflussen. Deshalb immer auch die konkrete Befehlsrückmeldung beachten.
+Ein HTTP-Fehler eines Remote-Befehls oder eine fehlende OpenAPI-Operation setzt eine zuvor verbundene Instanz nicht auf Fehler. Wartezeiten können den Instanzstatus trotzdem beeinflussen. Deshalb immer auch die konkrete Befehlsrückmeldung beachten.
 
 Für eine Fehlerprüfung sind Instanzstatus, Verbindungsrückmeldung, die optionalen `PartialErrors`, `PendingCommands`, `CommandStatus` und der Symcon-Debugbereich vorgesehen. Die Anzeige **Rohe Fahrzeugantwort anzeigen** formatiert gültiges JSON zur Lesbarkeit. Die zugehörige PHP-Funktion liefert dagegen den exakten gespeicherten Text.
 

@@ -24,7 +24,8 @@ for test in \
     api_1_2_contract \
     api_1_3_contract \
     charging_state_text \
-    command_consistency
+    command_consistency \
+    credential_plausibility
 do
     echo "== $test"
     # Capture first so a failing test stops the run (sh has no pipefail).
