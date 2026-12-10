@@ -165,8 +165,52 @@ $feedback = array_values(array_filter($notificationPanel['items'], static fn (ar
 check(str_contains($feedback['caption'], 'already sent'), 'Configuration shows previously sent notification status');
 
 $translations = json_decode((string) file_get_contents(__DIR__ . '/../MySkoda/locale.json'), true, 512, JSON_THROW_ON_ERROR)['translations']['de'];
-$notice = $translations['Skoda has disabled these vehicle services: %s. The affected information is not being updated; existing values may be outdated. A possible reason is an expired Car Connect remote access service.'] ?? '';
+$notice = $translations['Skoda has disabled these vehicle services: %s. The affected information is not being updated; the affected variables are greyed out and keep their last value. A possible reason is an expired Car Connect remote access service.'] ?? '';
 check(str_contains($notice, 'nicht aktualisiert'), 'German warning states values are not updated');
 check(str_contains($notice, 'möglicher Grund'), 'German warning does not claim proven subscription expiry');
+
+// Affected variables are greyed out (Symcon "disabled") during an outage and
+// re-enabled on recovery. Variables disabled by the user are never touched.
+$g = new MySkoda();
+$g->InstanceID = 98;
+$g->Create();
+$g->properties['VIN'] = 'TMBJC7NY0N0000001';
+$g->properties['NotifyDisabledVehicleServices'] = false;
+foreach (['Mileage' => 1, 'DoorsLocked' => 3, 'Latitude' => 2, 'ParkingAddress' => 3, 'StateOfCharge' => 1,
+    'APIStatusDetailTrunkLocked' => 3, 'APIParkingPositionSomething' => 3, 'APIChargingStatusFoo' => 3] as $ident => $type) {
+    $g->{'RegisterVariable' . ['Boolean', 'Integer', 'Float', 'String'][$type]}($ident, $ident, [], 1);
+}
+$isDisabled = static fn (string $ident): bool => (bool) (IPS_GetObject($g->GetIDForIdent($ident))['ObjectIsDisabled'] ?? false);
+IPS_SetDisabled($g->GetIDForIdent('ParkingAddress'), true); // disabled by the user beforehand
+
+$vehicleOnly = ['vin' => 'TMBJC7NY0N0000001', 'charging' => ['status' => ['battery' => ['stateOfChargeInPercent' => 50]]]];
+invoke($g, 'updateDisabledVehicleServices', ['vehicle' => $vehicleOnly, 'errors' => [$errors[0], $errors[2]]]);
+check($isDisabled('DoorsLocked') && $isDisabled('APIStatusDetailTrunkLocked'), 'Vehicle status variables are greyed out.');
+check($isDisabled('Latitude') && $isDisabled('APIParkingPositionSomething'), 'Parking variables are greyed out.');
+check(!$isDisabled('Mileage'), 'Odometer stays active while only status and parking are disabled.');
+check(!$isDisabled('StateOfCharge') && !$isDisabled('APIChargingStatusFoo'), 'Unaffected variables stay active.');
+check(!str_contains($g->ReadAttributeString('DisabledServicesMarkedIdents'), 'ParkingAddress'), 'A user-disabled variable is not taken over.');
+
+// Manual re-enable during the outage is respected on the next refresh.
+IPS_SetDisabled($g->GetIDForIdent('DoorsLocked'), false);
+invoke($g, 'updateDisabledVehicleServices', ['vehicle' => $vehicleOnly, 'errors' => [$errors[0], $errors[2]]]);
+check(!$isDisabled('DoorsLocked'), 'A manually re-enabled variable is not disabled again.');
+
+// Data still missing without error codes: marks remain.
+invoke($g, 'updateDisabledVehicleServices', ['vehicle' => $vehicleOnly, 'errors' => []]);
+check($isDisabled('Latitude'), 'Variables stay greyed until the data really returns.');
+
+// Recovery re-enables only what the module disabled.
+$recovered = $vehicleOnly + ['status' => ['overall' => ['locked' => 'YES']], 'parkingPosition' => ['latitude' => 50.1]];
+invoke($g, 'updateDisabledVehicleServices', ['vehicle' => $recovered, 'errors' => []]);
+check(!$isDisabled('Latitude') && !$isDisabled('APIStatusDetailTrunkLocked') && !$isDisabled('APIParkingPositionSomething'), 'Recovered variables are active again.');
+check($isDisabled('ParkingAddress'), 'The user-disabled variable stays disabled after recovery.');
+check($g->ReadAttributeString('DisabledServicesMarkedIdents') === '[]', 'No marks remain after recovery.');
+
+// New credentials clear marks belonging to the previous vehicle.
+invoke($g, 'updateDisabledVehicleServices', ['vehicle' => $vehicleOnly, 'errors' => [$errors[1]]]);
+check($isDisabled('Mileage'), 'Odometer variable is greyed out.');
+invoke($g, 'resetCredentialState');
+check(!$isDisabled('Mileage'), 'Resetting the credentials re-enables greyed variables.');
 
 echo 'Skoda disabled services checks passed (' . $GLOBALS['checks'] . " total checks).\n";

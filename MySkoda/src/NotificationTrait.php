@@ -105,7 +105,7 @@ trait MySkodaNotificationTrait
             }
         }
         return sprintf(
-            $this->Translate('Skoda has disabled these vehicle services: %s. The affected information is not being updated; existing values may be outdated. A possible reason is an expired Car Connect remote access service.'),
+            $this->Translate('Skoda has disabled these vehicle services: %s. The affected information is not being updated; the affected variables are greyed out and keep their last value. A possible reason is an expired Car Connect remote access service.'),
             implode(', ', $names)
         );
     }
@@ -177,6 +177,7 @@ trait MySkodaNotificationTrait
             // Remember all affected services across partial recoveries.
             $pendingCodes = array_values(array_unique(array_merge($pendingCodes, $codes)));
             $this->WriteAttributeString('DisabledServicesPendingRecovery', implode('|', $pendingCodes));
+            $this->markDisabledVehicleServiceVariables($codes);
 
             // Service alerts have their own opt-in independently of API-key
             // expiry warnings. Leaving this disabled must not set the
@@ -225,19 +226,106 @@ trait MySkodaNotificationTrait
         }
 
         if ($pendingCodes === [] || !is_array($envelope['vehicle'] ?? null)) {
+            $this->markDisabledVehicleServiceVariables([]);
             return;
         }
 
         if (!$this->disabledVehicleServicesRecovered($envelope['vehicle'], $pendingCodes)) {
             $this->WriteAttributeString('DisabledServicesAlertStatus', $this->Translate('No error codes, but affected data have not recovered.'));
+            $this->markDisabledVehicleServiceVariables($pendingCodes);
             return;
         }
+
+        $this->markDisabledVehicleServiceVariables([]);
 
         $this->WriteAttributeBoolean('DisabledServicesNotificationSent', false);
         $this->WriteAttributeString('DisabledServicesPendingRecovery', '');
         $this->WriteAttributeInteger('DisabledServicesNotificationLastAttempt', 0);
         $this->WriteAttributeInteger('DisabledServicesNotificationSentAt', 0);
         $this->SendDebug('Disabled service notification', 'Services recovered; notification flag reset.', 0);
+    }
+
+    /**
+     * Variables whose values Skoda no longer delivers while a service is
+     * disabled. Fixed variables come from their source paths; automatically
+     * created API values are matched by the ident prefix of their path.
+     */
+    private function disabledVehicleServiceIdents(array $codes): array
+    {
+        $prefixes = [
+            'VEHICLE_STATUS_DISABLED' => ['status.', 'APIStatus'],
+            'ODOMETER_DISABLED' => ['odometer.', 'APIOdometer'],
+            'PARKING_POSITION_DISABLED' => ['parkingPosition.', 'APIParkingPosition']
+        ];
+        $pathPrefixes = [];
+        $identPrefixes = [];
+        foreach ($codes as $code) {
+            if (isset($prefixes[$code])) {
+                $pathPrefixes[] = $prefixes[$code][0];
+                $identPrefixes[] = $prefixes[$code][1];
+            }
+        }
+        if ($pathPrefixes === []) {
+            return [];
+        }
+
+        $idents = [];
+        foreach ($this->vehicleVariableSourcePaths() as $ident => $paths) {
+            foreach ($paths as $path) {
+                foreach ($pathPrefixes as $prefix) {
+                    if (str_starts_with($path, $prefix)) {
+                        $idents[$ident] = true;
+                    }
+                }
+            }
+        }
+        foreach (IPS_GetChildrenIDs($this->InstanceID) as $childId) {
+            $ident = (string) (IPS_GetObject($childId)['ObjectIdent'] ?? '');
+            foreach ($identPrefixes as $prefix) {
+                if ($ident !== '' && str_starts_with($ident, $prefix)) {
+                    $idents[$ident] = true;
+                }
+            }
+        }
+        return array_keys($idents);
+    }
+
+    /**
+     * Grey out (Symcon "disabled") the variables of disabled services so stale
+     * values are recognizable in console and visualization. Only variables the
+     * module disabled itself are remembered and re-enabled on recovery; a
+     * variable the user disabled is never touched.
+     */
+    private function markDisabledVehicleServiceVariables(array $codes): void
+    {
+        $marked = json_decode($this->ReadAttributeString('DisabledServicesMarkedIdents'), true);
+        $marked = is_array($marked) ? array_fill_keys(array_map('strval', $marked), true) : [];
+        $affected = array_fill_keys($this->disabledVehicleServiceIdents($codes), true);
+
+        foreach (array_keys($marked) as $ident) {
+            if (isset($affected[$ident])) {
+                continue;
+            }
+            $id = @$this->GetIDForIdent($ident);
+            if ($id !== false && IPS_VariableExists($id) && (IPS_GetObject($id)['ObjectIsDisabled'] ?? false)) {
+                IPS_SetDisabled($id, false);
+            }
+            unset($marked[$ident]);
+        }
+
+        foreach (array_keys($affected) as $ident) {
+            $id = @$this->GetIDForIdent($ident);
+            if ($id === false || !IPS_VariableExists($id)) {
+                continue;
+            }
+            // Already marked: respect a manual re-enable during the outage.
+            if (!isset($marked[$ident]) && !(IPS_GetObject($id)['ObjectIsDisabled'] ?? false)) {
+                IPS_SetDisabled($id, true);
+                $marked[$ident] = true;
+            }
+        }
+
+        $this->WriteAttributeString('DisabledServicesMarkedIdents', json_encode(array_keys($marked)));
     }
 
     private function disabledServicesAlertFeedbackCaption(): string

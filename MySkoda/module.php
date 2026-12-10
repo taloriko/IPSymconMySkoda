@@ -57,7 +57,7 @@ final class MySkoda extends IPSModuleStrict
     private const OPENAPI_URL = self::API_ROOT . '/v3/api-docs';
     // Plausibility floor only; Skoda documents no key format or length.
     private const MIN_API_TOKEN_LENGTH = 16;
-    private const USER_AGENT = 'Symcon-MySkoda/1.11.2';
+    private const USER_AGENT = 'Symcon-MySkoda/1.11.3';
     private const QUOTA_RESERVE = 2;
 
     public function Update(): void

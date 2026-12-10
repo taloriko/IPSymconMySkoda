@@ -50,6 +50,7 @@ trait MySkodaCoreTrait
         $this->RegisterAttributeInteger('DisabledServicesNotificationSentAt', 0);
         $this->RegisterAttributeInteger('DisabledServicesAlertSchema', 0);
         $this->RegisterAttributeString('DisabledServicesAlertStatus', '');
+        $this->RegisterAttributeString('DisabledServicesMarkedIdents', '[]');
         $this->RegisterAttributeBoolean('ChargingHistoryInitialized', false);
 
         $this->RegisterTimer('UpdateTimer', 0, 'MSKODA_Update($_IPS[\'TARGET\']);');
@@ -495,6 +496,7 @@ trait MySkodaCoreTrait
         $this->WriteAttributeString('DisabledServicesPendingRecovery', '');
         $this->WriteAttributeInteger('DisabledServicesNotificationLastAttempt', 0);
         $this->WriteAttributeInteger('DisabledServicesNotificationSentAt', 0);
+        $this->markDisabledVehicleServiceVariables([]);
     }
 
     private function connectionFeedbackCaption(): string

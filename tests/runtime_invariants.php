@@ -50,6 +50,8 @@ function IPS_SetIcon(int $id, string $icon): void { ++$GLOBALS['metadataWrites']
 function IPS_SetName(int $id, string $name): void { ++$GLOBALS['metadataWrites']; $GLOBALS['objects'][$id]['ObjectName'] = $name; }
 function IPS_SetPosition(int $id, int $position): void { ++$GLOBALS['metadataWrites']; $GLOBALS['objects'][$id]['ObjectPosition'] = $position; }
 function IPS_SetVariableCustomPresentation(int $id, array $presentation): void { ++$GLOBALS['metadataWrites']; $GLOBALS['objects'][$id]['VariableCustomPresentation'] = $presentation; $GLOBALS['objects'][$id]['Presentation'] = $presentation; }
+function IPS_SetDisabled(int $id, bool $disabled): void { $GLOBALS['objects'][$id]['ObjectIsDisabled'] = $disabled; }
+function IPS_GetChildrenIDs(int $id): array { return array_keys(array_filter($GLOBALS['objects'], static fn (array $o): bool => ($o['ParentID'] ?? null) === $id)); }
 function IPS_DeleteVariable(int $id): void { throw new RuntimeException('Variable deletion is forbidden in this test.'); }
 function GetValue(int $id): mixed { return $GLOBALS['objects'][$id]['Value']; }
 

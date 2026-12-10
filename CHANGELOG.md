@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.11.3 – Deaktivierte Fahrzeugdienste erkennbar
+
+- Meldet Škoda `VEHICLE_STATUS_DISABLED`, `ODOMETER_DISABLED` oder `PARKING_POSITION_DISABLED`, etwa nach abgelaufenem Car Connect-Fernzugriff, werden die betroffenen Variablen in Symcon deaktiviert und dadurch in Konsole und Visualisierung ausgegraut. Ihr letzter Wert bleibt erhalten.
+- Betroffen sind die festen Variablen des jeweiligen Bereichs und automatisch erkannte Felder (`APIStatus…`, `APIOdometer…`, `APIParkingPosition…`).
+- Sobald die Daten wieder geliefert werden, aktiviert das Modul nur die Variablen wieder, die es selbst deaktiviert hat. Von Hand deaktivierte Variablen und ein manuelles Wiederaktivieren während der Störung bleiben unangetastet.
+- Warnhinweis im Formular nennt das Ausgrauen.
+
 ## 1.11.2 – Prüfung von FIN und API-Token
 
 - API-Token wird vor dem ersten Abruf auf Plausibilität geprüft: Leerzeichen oder Zeilenumbrüche im Token, mitkopiertes `X-API-Key:`/`Bearer`, Anführungszeichen, Nicht-ASCII-Zeichen, eine FIN im Tokenfeld und weniger als 16 Zeichen werden mit konkretem Hinweis abgelehnt. Škoda dokumentiert kein Schlüsselformat; geprüft werden daher nur Werte, die nie funktionieren können.

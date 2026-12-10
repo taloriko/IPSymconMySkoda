@@ -8,7 +8,7 @@ MySkoda ist ein Gerätemodul für Symcon. Eine Instanz repräsentiert ein Fahrze
 
 Das Modul liest Fahrzeug-, Lade-, Kraftstoff-, Klima-, Standort- und Statusdaten. Es unterstützt Lade- und Klimabefehle, Standheizung, aktive Lüftung sowie das Lesen und Übertragen von Ladeprofilen per PHP. Welche Daten und Befehle nutzbar sind, hängt vom Fahrzeug und seinen Diensten ab.
 
-Ab Modulversion **1.11.0** (aktuell **1.11.2**) wird der API-Vertrag **1.3.0** unterstützt. Dazu gehören die Ladestromsteuerung gemäß Fahrzeugfreigabe und S-PIN-Anforderungen je Operation. Der Ladestatus an Position 330 wird als übersetzter Klartext gespeichert und angezeigt.
+Ab Modulversion **1.11.0** (aktuell **1.11.3**) wird der API-Vertrag **1.3.0** unterstützt. Dazu gehören die Ladestromsteuerung gemäß Fahrzeugfreigabe und S-PIN-Anforderungen je Operation. Der Ladestatus an Position 330 wird als übersetzter Klartext gespeichert und angezeigt.
 
 Fahrzeugvariablen entstehen anhand der gelieferten API-Felder. Zusätzliche skalare Felder werden automatisch erfasst. Optionale Funktionen sind Diagnosevariablen, lokale FIN-Informationsvariablen, Archivierung ausgewählter Werte und Mitteilungen zum Ablauf des API-Keys. Fahrzeugbilder werden lokal als Symcon-Medien gespeichert.
 
@@ -423,6 +423,16 @@ Archivierung ist standardmäßig aus. Nach ausdrücklicher Aktivierung richtet d
 Bei bekanntem API-Key-Ablaufdatum wird ab 30 Tagen Restlaufzeit gewarnt, auch wenn der Key bereits abgelaufen ist. Die Variable `ApiKeyWarning` ist unabhängig von `ShowDetails` vorhanden. Mitteilungen sind optional und benötigen das ausgewählte Visualisierungsziel. Eine erfolgreich gesendete Ablaufwarnung wird für dasselbe Ablaufdatum nicht erneut gesendet; fehlgeschlagene Versuche werden höchstens einmal innerhalb von 24 Stunden wiederholt. **Mitteilung testen** ist davon unabhängig.
 
 Erkennt eine erfolgreiche Fahrzeugantwort im Feld `errors` einen der Codes `VEHICLE_STATUS_DISABLED`, `ODOMETER_DISABLED` oder `PARKING_POSITION_DISABLED`, zeigt die Instanz unmittelbar **unter dem API-Token** eine Warnung zu den deaktivierten Bereichen. Sie weist darauf hin, dass Škoda die entsprechenden Informationen deaktiviert hat und vorhandene Variablenwerte veraltet sein können. Ein abgelaufener Car-Connect-Fernzugriff wird nur als **mögliche Ursache** genannt – die Antwort bestätigt weder den Grund noch das Ablaufdatum. Auch bei einer solchen Teilantwort bleibt die API-Verbindung grundsätzlich funktionsfähig.
+
+Zusätzlich werden die betroffenen Variablen in Symcon **deaktiviert** und dadurch in Konsole und Visualisierung ausgegraut. Sie behalten ihren letzten Wert, damit Skripte und Archive nicht plötzlich leere Werte sehen. Betroffen sind:
+
+| Code | Ausgegraute Variablen |
+|---|---|
+| `VEHICLE_STATUS_DISABLED` | `DoorsLocked`, `Locked`, `ReliableLockStatus`, `DoorsOpen`, `WindowsOpen`, `TrunkOpen`, `BonnetOpen`, `SunroofOpen`, `LightsOn` sowie automatisch erkannte Felder `APIStatus…` |
+| `ODOMETER_DISABLED` | `Mileage` sowie automatisch erkannte Felder `APIOdometer…` |
+| `PARKING_POSITION_DISABLED` | `ParkingState`, `ParkingAddress`, `Latitude`, `Longitude` sowie automatisch erkannte Felder `APIParkingPosition…` |
+
+Sobald die Daten tatsächlich wieder geliefert werden, aktiviert das Modul die Variablen automatisch wieder. Es aktiviert nur Variablen, die es selbst deaktiviert hat. Eine vorher von Hand deaktivierte Variable bleibt deaktiviert. Wer eine ausgegraute Variable während der Störung von Hand wieder aktiviert, behält diese Einstellung bis zur Wiederherstellung. Bei geänderter FIN oder neuem API-Token wird die Markierung ebenfalls aufgehoben.
 
 Die Instanz zeigt im Bereich **Mitteilungen** den letzten automatischen Prüf- und Versandstatus an. Die Prüfung erfolgt unmittelbar nach einer erfolgreichen Fahrzeugantwort, noch vor der Verarbeitung weiterer Fahrzeugvariablen. Beim ersten Upgrade auf 1.9.7 wird der ältere Versandmerker einmalig zurückgesetzt, damit eine bereits bestehende Störung überprüft und bei Bedarf erneut gemeldet wird. Ist `NotifyDisabledVehicleServices` aktiviert und eine gültige Visualisierung für Mitteilungen ausgewählt, sendet das Modul einmal pro zusammenhängender Störung eine Symcon-Mitteilung vom Typ **Info**. Push-Titel und -Text bleiben innerhalb der Symcon-Grenzen von 32 bzw. 256 Zeichen; die ausführliche Warnung bleibt im Verbindungsbereich der Instanz sichtbar. Identische Antworten lösen keine weiteren Mitteilungen aus. Der interne Merker wird erst zurückgesetzt, wenn die zuvor fehlenden Fahrzeugdaten wieder tatsächlich in einer erfolgreichen API-Antwort vorliegen. Fehlende Fehlercodes allein reichen nicht. Erst nach dieser Wiederherstellung kann eine neue Störung erneut eine Mitteilung auslösen. Ein fehlgeschlagener Mitteilungsversand setzt den Merker nicht und kann nach einer Stunde erneut versucht werden. Der Schalter `NotifyKeyExpiry` steuert ausschließlich die API-Key-Ablaufwarnung; Fahrzeugdienst-Infos werden separat über `NotifyDisabledVehicleServices` ein- oder ausgeschaltet; die Warnung in der Instanz bleibt immer sichtbar.
 
